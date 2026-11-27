@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     postgres_password: str = ""
     sql_echo: bool = False
 
+    # Flagsmith Cloud Management API (server-side only; never expose to client)
+    flagsmith_api_base_url: str = "https://api.flagsmith.com/api/v1"
+    flagsmith_api_token: str = ""
+    flagsmith_environment_key: str = ""
+    flagsmith_experiment_id: int | None = None
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

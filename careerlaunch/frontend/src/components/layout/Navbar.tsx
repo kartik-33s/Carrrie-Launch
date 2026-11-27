@@ -30,6 +30,11 @@ export function Navbar({currentRoute, onNavigate}: NavbarProps) {
         currentRoute.name === 'register' || currentRoute.name === 'registration-success',
     },
     {label: 'Admin', route: {name: 'admin'}, active: currentRoute.name === 'admin'},
+    {
+      label: 'Analytics',
+      route: {name: 'analytics'},
+      active: currentRoute.name === 'analytics',
+    },
   ];
 
   return (

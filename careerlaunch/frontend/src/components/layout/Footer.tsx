@@ -1,4 +1,5 @@
 import {Rocket} from 'lucide-react';
+import {useCareerLaunchConfig} from '../../hooks/useCareerLaunchConfig';
 import type {PageRoute} from '../../types/navigation';
 
 interface FooterProps {
@@ -6,6 +7,8 @@ interface FooterProps {
 }
 
 export function Footer({onNavigate}: FooterProps) {
+  const {support_email} = useCareerLaunchConfig();
+
   return (
     <footer className="border-t border-slate-200 bg-white">
       <div className="mx-auto max-w-6xl px-6 py-10">
@@ -70,6 +73,29 @@ export function Footer({onNavigate}: FooterProps) {
                   >
                     Admin Dashboard
                   </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({name: 'analytics'})}
+                    className="hover:text-blue-700 transition-colors cursor-pointer"
+                  >
+                    Experiment Analytics
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <p className="font-display font-semibold text-slate-900">Support</p>
+              <ul className="mt-3 space-y-2 text-slate-600">
+                <li>
+                  <a
+                    href={`mailto:${support_email}`}
+                    className="hover:text-blue-700 transition-colors break-all"
+                  >
+                    {support_email}
+                  </a>
                 </li>
               </ul>
             </div>

@@ -1,7 +1,8 @@
-import {SearchX} from 'lucide-react';
-import {useMemo, useState} from 'react';
+import {ChevronLeft, ChevronRight, Mail, SearchX} from 'lucide-react';
+import {useEffect, useMemo, useState} from 'react';
 import {InternshipCard} from '../components/internships/InternshipCard';
 import {InternshipFilterBar} from '../components/internships/InternshipFilterBar';
+import {useCareerLaunchConfig} from '../hooks/useCareerLaunchConfig';
 import type {Internship, InternshipFilters} from '../types/internship';
 import type {PageRoute} from '../types/navigation';
 
@@ -19,6 +20,8 @@ const INITIAL_FILTERS: InternshipFilters = {
 
 export function InternshipsPage({internships, onNavigate}: InternshipsPageProps) {
   const [filters, setFilters] = useState<InternshipFilters>(INITIAL_FILTERS);
+  const [currentPage, setCurrentPage] = useState(1);
+  const {internships_per_page, support_email} = useCareerLaunchConfig();
 
   const locations = useMemo(
     () => Array.from(new Set(internships.map((item) => item.location))).sort(),
@@ -58,11 +61,34 @@ export function InternshipsPage({internships, onNavigate}: InternshipsPageProps)
     });
   }, [internships, filters]);
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredInternships.length / internships_per_page),
+  );
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(1);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedInternships = useMemo(() => {
+    const startIndex = (safeCurrentPage - 1) * internships_per_page;
+    return filteredInternships.slice(startIndex, startIndex + internships_per_page);
+  }, [filteredInternships, safeCurrentPage, internships_per_page]);
+
   const handleFilterChange = <K extends keyof InternshipFilters>(
     key: K,
     value: InternshipFilters[K],
   ) => {
     setFilters((prev) => ({...prev, [key]: value}));
+    setCurrentPage(1);
+  };
+
+  const handleResetFilters = () => {
+    setFilters(INITIAL_FILTERS);
+    setCurrentPage(1);
   };
 
   return (
@@ -81,7 +107,8 @@ export function InternshipsPage({internships, onNavigate}: InternshipsPageProps)
             </p>
           </div>
           <p className="font-mono text-xs font-medium tabular-nums text-slate-600">
-            Showing {filteredInternships.length} of {internships.length} sample roles
+            Showing {paginatedInternships.length} of {filteredInternships.length} matching roles
+            {totalPages > 1 ? ` · Page ${safeCurrentPage} of ${totalPages}` : ''}
           </p>
         </div>
 
@@ -92,23 +119,70 @@ export function InternshipsPage({internships, onNavigate}: InternshipsPageProps)
             categories={categories}
             types={types}
             onFilterChange={handleFilterChange}
-            onReset={() => setFilters(INITIAL_FILTERS)}
+            onReset={handleResetFilters}
           />
         </div>
 
-        {filteredInternships.length > 0 ? (
-          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-            {filteredInternships.map((internship) => (
-              <InternshipCard
-                key={internship.id}
-                internship={internship}
-                onViewDetails={(id) =>
-                  onNavigate({name: 'internship-details', internshipId: id})
-                }
-                onApply={(id) => onNavigate({name: 'register', internshipId: id})}
-              />
-            ))}
-          </div>
+        {paginatedInternships.length > 0 ? (
+          <>
+            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+              {paginatedInternships.map((internship) => (
+                <InternshipCard
+                  key={internship.id}
+                  internship={internship}
+                  onViewDetails={(id) =>
+                    onNavigate({name: 'internship-details', internshipId: id})
+                  }
+                  onApply={(id) => onNavigate({name: 'register', internshipId: id})}
+                />
+              ))}
+            </div>
+
+            {totalPages > 1 ? (
+              <nav
+                aria-label="Internship pagination"
+                className="mt-8 flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3"
+              >
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  disabled={safeCurrentPage <= 1}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  <span>Previous</span>
+                </button>
+
+                <div className="flex items-center gap-1.5">
+                  {Array.from({length: totalPages}, (_, index) => index + 1).map((page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      onClick={() => setCurrentPage(page)}
+                      aria-current={page === safeCurrentPage ? 'page' : undefined}
+                      className={
+                        page === safeCurrentPage
+                          ? 'h-8 min-w-8 rounded-lg bg-blue-600 px-2.5 font-mono text-xs font-semibold tabular-nums text-white cursor-pointer'
+                          : 'h-8 min-w-8 rounded-lg px-2.5 font-mono text-xs font-medium tabular-nums text-slate-600 transition-colors hover:bg-slate-100 cursor-pointer'
+                      }
+                    >
+                      {page}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                  disabled={safeCurrentPage >= totalPages}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </nav>
+            ) : null}
+          </>
         ) : (
           <div className="mt-8 rounded-xl border border-slate-200 bg-white px-6 py-14 text-center">
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
@@ -123,13 +197,24 @@ export function InternshipsPage({internships, onNavigate}: InternshipsPageProps)
             </p>
             <button
               type="button"
-              onClick={() => setFilters(INITIAL_FILTERS)}
+              onClick={handleResetFilters}
               className="mt-6 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 cursor-pointer"
             >
               Show All Internships
             </button>
           </div>
         )}
+
+        <div className="mt-8 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+          <span>Questions about an internship listing or application?</span>
+          <a
+            href={`mailto:${support_email}`}
+            className="inline-flex items-center gap-2 font-medium text-blue-700 transition-colors hover:text-blue-800"
+          >
+            <Mail className="h-4 w-4" aria-hidden="true" />
+            <span>{support_email}</span>
+          </a>
+        </div>
       </div>
     </div>
   );

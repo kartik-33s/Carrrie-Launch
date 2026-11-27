@@ -68,6 +68,23 @@ describe('experimentTracking', () => {
     expect(client.trackEvent).not.toHaveBeenCalled();
   });
 
+  it('attaches user_type trait when provided so internal QA traffic stays distinguishable', async () => {
+    const client = createMockTrackerClient();
+    const tracker = createExperimentTracker(
+      client,
+      visitorUuid,
+      undefined,
+      'internal_qa',
+    );
+
+    await tracker.trackCtaClicked();
+
+    expect(client.trackEvent).toHaveBeenCalledWith(EVENT_CTA_CLICKED, {
+      identifier: visitorUuid,
+      traits: {user_type: 'internal_qa'},
+    });
+  });
+
   it('handles trackEvent and flushEvents errors gracefully without throwing', async () => {
     const onError = vi.fn();
     const client = createMockTrackerClient({

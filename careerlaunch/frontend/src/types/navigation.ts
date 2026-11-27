@@ -4,4 +4,5 @@ export type PageRoute =
   | {name: 'internship-details'; internshipId: string}
   | {name: 'register'; internshipId?: string}
   | {name: 'registration-success'}
-  | {name: 'admin'};
+  | {name: 'admin'}
+  | {name: 'analytics'};

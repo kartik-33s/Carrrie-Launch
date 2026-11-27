@@ -3,7 +3,8 @@ import {
   useExperiment,
   useFlagsmithLoading,
 } from '@flagsmith/flagsmith/react';
-import {useContext} from 'react';
+import {useContext, useEffect, useRef} from 'react';
+import {recordLocalExposure} from '../../services/localExperimentStore';
 import {
   DEFAULT_HEADLINE,
   HEADLINE_FLAG_KEY,
@@ -21,14 +22,42 @@ interface HeroHeadlineProps {
  */
 export function HeroHeadline({fallbackText = DEFAULT_HEADLINE}: HeroHeadlineProps) {
   const flagsmithClient = useContext(FlagsmithContext);
-  const {isConfigured} = useFlagsmithAvailability();
+  const {isConfigured, visitorId, userType} = useFlagsmithAvailability();
   const loadingState = useFlagsmithLoading();
   const experiment = useExperiment(HEADLINE_FLAG_KEY);
+  const recordedExposureKeyRef = useRef<string | null>(null);
 
+  const hasError = Boolean(loadingState?.error);
   const isWaitingForAssignment =
     isConfigured &&
     Boolean(flagsmithClient) &&
     (loadingState === undefined || loadingState.isLoading);
+
+  useEffect(() => {
+    if (
+      !isConfigured ||
+      isWaitingForAssignment ||
+      hasError ||
+      !experiment?.enabled ||
+      (experiment.variant !== 'control' && experiment.variant !== 'treatment')
+    ) {
+      return;
+    }
+
+    const exposureKey = `${visitorId}:${experiment.variant}`;
+    if (recordedExposureKeyRef.current !== exposureKey) {
+      recordedExposureKeyRef.current = exposureKey;
+      recordLocalExposure(visitorId, experiment.variant, userType);
+    }
+  }, [
+    isConfigured,
+    isWaitingForAssignment,
+    hasError,
+    experiment?.enabled,
+    experiment?.variant,
+    visitorId,
+    userType,
+  ]);
 
   if (isWaitingForAssignment) {
     return (
@@ -44,7 +73,6 @@ export function HeroHeadline({fallbackText = DEFAULT_HEADLINE}: HeroHeadlineProp
     );
   }
 
-  const hasError = Boolean(loadingState?.error);
   const resolvedValue =
     !hasError &&
     experiment &&

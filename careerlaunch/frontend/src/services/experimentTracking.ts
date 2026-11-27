@@ -2,9 +2,13 @@ import type {IFlagsmith} from '@flagsmith/flagsmith/types';
 import {
   EVENT_CTA_CLICKED,
   EVENT_SIGNUP_COMPLETED,
+  USER_TYPE_TRAIT_KEY,
+  USER_TYPE_VISITOR,
   type ExperimentFlagMap,
   type ExperimentMetricEvent,
+  type VisitorUserType,
 } from '../types/experimentation';
+import {recordLocalConversionEvent} from './localExperimentStore';
 import {isValidUuid} from './visitorIdentity';
 
 export interface ExperimentTracker {
@@ -21,6 +25,7 @@ export function createExperimentTracker(
   client: IFlagsmith<ExperimentFlagMap> | null,
   visitorId: string,
   onError?: (error: unknown) => void,
+  userType?: VisitorUserType,
 ): ExperimentTracker {
   const sentEvents = new Set<string>();
   let ctaInFlight = false;
@@ -54,9 +59,15 @@ export function createExperimentTracker(
       sentEvents.add(dedupeKey);
       client.trackEvent(event, {
         identifier: visitorId,
+        ...(userType ? {traits: {[USER_TYPE_TRAIT_KEY]: userType}} : {}),
         ...(metadata ? {metadata} : {}),
       });
       await flushEvents();
+      recordLocalConversionEvent(
+        visitorId,
+        event,
+        userType ?? USER_TYPE_VISITOR,
+      );
       return true;
     } catch (error) {
       sentEvents.delete(dedupeKey);

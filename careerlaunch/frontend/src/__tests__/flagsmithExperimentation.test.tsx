@@ -26,14 +26,14 @@ import {
 } from '../types/experimentation';
 
 function createMockFlagsmithClient(initialLoadingState?: LoadingState) {
-  let flags: IFlags<keyof ExperimentFlagMap> = {} as IFlags<keyof ExperimentFlagMap>;
+  let flags: Partial<IFlags<keyof ExperimentFlagMap>> = {};
   let loadingState: LoadingState | undefined = initialLoadingState;
   let capturedConfig: IInitConfig<keyof ExperimentFlagMap, string> | null = null;
 
   const client: Partial<IFlagsmith<ExperimentFlagMap>> & {
     log?: (...args: unknown[]) => void;
     setMockResponse: (
-      nextFlags: IFlags<keyof ExperimentFlagMap>,
+      nextFlags: Partial<IFlags<keyof ExperimentFlagMap>>,
       nextLoadingState: LoadingState,
     ) => void;
     getCapturedInitConfig: () => IInitConfig<keyof ExperimentFlagMap, string> | null;
@@ -47,13 +47,13 @@ function createMockFlagsmithClient(initialLoadingState?: LoadingState) {
       capturedConfig = config;
       client.initialised = true;
     }),
+    setState: vi.fn(),
     log: vi.fn(),
-    getAllFlags: vi.fn(() => flags),
+    getAllFlags: vi.fn(() => flags as IFlags<keyof ExperimentFlagMap>),
     hasFeature: vi.fn((key: keyof ExperimentFlagMap) => Boolean(flags[key]?.enabled)),
     getValue: vi.fn(
-      ((key: keyof ExperimentFlagMap) =>
-        (flags[key]?.value ?? null) as ExperimentFlagMap[typeof key] | null) as IFlagsmith<ExperimentFlagMap>['getValue'],
-    ),
+      (key: keyof ExperimentFlagMap) => flags[key]?.value ?? null,
+    ) as unknown as IFlagsmith<ExperimentFlagMap>['getValue'],
     getContext: vi.fn(() => ({
       environment: {apiKey: capturedConfig?.environmentID ?? 'test-env-key'},
       identity: capturedConfig?.identity
@@ -76,7 +76,7 @@ function createMockFlagsmithClient(initialLoadingState?: LoadingState) {
 
   return client as unknown as IFlagsmith<ExperimentFlagMap> & {
     setMockResponse: (
-      nextFlags: IFlags<keyof ExperimentFlagMap>,
+      nextFlags: Partial<IFlags<keyof ExperimentFlagMap>>,
       nextLoadingState: LoadingState,
     ) => void;
     getCapturedInitConfig: () => IInitConfig<keyof ExperimentFlagMap, string> | null;
@@ -338,6 +338,7 @@ describe('Flagsmith Experimentation Integration', () => {
     expect(mockClient.trackEvent).toHaveBeenCalledTimes(1);
     expect(mockClient.trackEvent).toHaveBeenCalledWith(EVENT_CTA_CLICKED, {
       identifier: visitorUuid,
+      traits: {user_type: 'visitor'},
     });
     expect(onNavigate).toHaveBeenCalledTimes(2);
   });
@@ -402,6 +403,7 @@ describe('Flagsmith Experimentation Integration', () => {
     expect(mockClient.trackEvent).toHaveBeenCalledTimes(1);
     expect(mockClient.trackEvent).toHaveBeenCalledWith(EVENT_SIGNUP_COMPLETED, {
       identifier: visitorUuid,
+      traits: {user_type: 'visitor'},
       metadata: {registration_id: '99'},
     });
     expect(mockClient.flushEvents).toHaveBeenCalledTimes(1);

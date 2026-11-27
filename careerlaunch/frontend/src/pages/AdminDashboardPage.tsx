@@ -49,13 +49,22 @@ export function AdminDashboardPage({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate({name: 'register'})}
-            className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Add Sample Registration
-          </button>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigate({name: 'analytics'})}
+              className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Experiment Analytics
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate({name: 'register'})}
+              className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Add Sample Registration
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">

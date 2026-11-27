@@ -8,6 +8,7 @@ import {Navbar} from './components/layout/Navbar';
 import {SAMPLE_INTERNSHIPS} from './data/sampleInternships';
 import {SAMPLE_REGISTRATIONS} from './data/sampleRegistrations';
 import {AdminDashboardPage} from './pages/AdminDashboardPage';
+import {ExperimentAnalyticsPage} from './pages/ExperimentAnalyticsPage';
 import {HomePage} from './pages/HomePage';
 import {InternshipDetailsPage} from './pages/InternshipDetailsPage';
 import {InternshipsPage} from './pages/InternshipsPage';
@@ -42,6 +43,9 @@ function parseHashToRoute(hash: string): PageRoute {
   if (normalized === '/admin') {
     return {name: 'admin'};
   }
+  if (normalized === '/analytics') {
+    return {name: 'analytics'};
+  }
   return {name: 'home'};
 }
 
@@ -61,6 +65,8 @@ function routeToHash(route: PageRoute): string {
       return '#/register/success';
     case 'admin':
       return '#/admin';
+    case 'analytics':
+      return '#/analytics';
   }
 }
 
@@ -137,6 +143,8 @@ function CareerLaunchAppShell() {
             onNavigate={navigate}
           />
         );
+      case 'analytics':
+        return <ExperimentAnalyticsPage onNavigate={navigate} />;
     }
   };
 
