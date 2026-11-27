@@ -109,9 +109,49 @@ chmod +x scripts/dev.sh
 | `API_HOST` | Bind host for uvicorn | `0.0.0.0` |
 | `API_PORT` | Bind port for uvicorn | `8000` |
 | `CORS_ORIGINS` | Comma-separated allowed frontend origins | `http://localhost:5173,http://127.0.0.1:5173` |
+| `DATABASE_URL` | Full PostgreSQL connection string (optional if `POSTGRES_*` vars are set) | `""` |
+| `POSTGRES_HOST` | PostgreSQL server host | `localhost` |
+| `POSTGRES_PORT` | PostgreSQL server port | `5432` |
+| `POSTGRES_DB` | PostgreSQL database name | `careerlaunch` |
+| `POSTGRES_USER` | PostgreSQL username | `""` |
+| `POSTGRES_PASSWORD` | PostgreSQL password | `""` |
 
 ### Frontend (`frontend/.env`)
 
 | Variable | Description | Default |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | Base URL for FastAPI requests | `http://localhost:8000` |
+
+## Database Setup & Migrations (PostgreSQL + Alembic)
+
+1. Create a PostgreSQL database (for example, `careerlaunch`) and configure `DATABASE_URL` or `POSTGRES_*` credentials in `careerlaunch/backend/.env`.
+2. Apply migrations from `careerlaunch/backend/`:
+
+```bash
+cd careerlaunch/backend
+source .venv/bin/activate
+alembic upgrade head
+```
+
+3. *(Optional)* Seed sample internship listings:
+
+```bash
+python -m app.db.seed
+```
+
+4. Generate a new migration after future model changes:
+
+```bash
+alembic revision --autogenerate -m "describe_change"
+alembic upgrade head
+```
+
+## Implemented API Endpoints
+
+- `GET /api/health` — Service and PostgreSQL health check
+- `GET /api/internships` — List internships with optional `search`, `location`, `category`, and `internship_type` query parameters
+- `GET /api/internships/{id}` — Retrieve internship details by ID
+- `POST /api/registrations` — Create student user & registration (prevents duplicate emails with `409 Conflict`)
+- `GET /api/admin/overview` — Aggregate internship, user, and registration counts
+- `GET /api/admin/registrations` — Recent student registrations with user and internship details
+

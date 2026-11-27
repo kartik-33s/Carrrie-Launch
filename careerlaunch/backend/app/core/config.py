@@ -1,10 +1,11 @@
 from functools import lru_cache
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables."""
+    """Application and database settings loaded from environment variables."""
 
     app_name: str = "CareerLaunch API"
     app_env: str = "development"
@@ -15,7 +16,14 @@ class Settings(BaseSettings):
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ]
+
     database_url: str = ""
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_db: str = "careerlaunch"
+    postgres_user: str = ""
+    postgres_password: str = ""
+    sql_echo: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -30,6 +38,23 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    def build_database_url(self) -> str | URL:
+        """Return configured DATABASE_URL or build one safely from discrete PG env vars."""
+        if self.database_url.strip():
+            return self.database_url.strip()
+
+        if self.postgres_user.strip() and self.postgres_db.strip():
+            return URL.create(
+                drivername="postgresql+psycopg2",
+                username=self.postgres_user.strip(),
+                password=self.postgres_password or None,
+                host=self.postgres_host.strip() or "localhost",
+                port=self.postgres_port,
+                database=self.postgres_db.strip(),
+            )
+
+        return ""
 
 
 @lru_cache

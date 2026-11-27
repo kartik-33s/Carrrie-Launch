@@ -6,4 +6,5 @@ class HealthResponse(BaseModel):
     service: str
     environment: str
     version: str
+    database: str
     timestamp: str
