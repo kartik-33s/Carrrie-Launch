@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {
   CareerLaunchFlagsmithProvider,
-  useSafeTrackEvent,
+  useExperimentTracker,
 } from './components/experimentation/CareerLaunchFlagsmithProvider';
 import {Footer} from './components/layout/Footer';
 import {Navbar} from './components/layout/Navbar';
@@ -13,7 +13,6 @@ import {InternshipDetailsPage} from './pages/InternshipDetailsPage';
 import {InternshipsPage} from './pages/InternshipsPage';
 import {RegistrationSuccessPage} from './pages/RegistrationSuccessPage';
 import {StudentRegistrationPage} from './pages/StudentRegistrationPage';
-import {EVENT_SIGNUP_COMPLETED} from './types/experimentation';
 import type {PageRoute} from './types/navigation';
 import type {StudentRegistration} from './types/registration';
 
@@ -66,7 +65,7 @@ function routeToHash(route: PageRoute): string {
 }
 
 function CareerLaunchAppShell() {
-  const trackEvent = useSafeTrackEvent();
+  const {trackSignupCompleted} = useExperimentTracker();
   const [route, setRoute] = useState<PageRoute>(() =>
     parseHashToRoute(window.location.hash),
   );
@@ -95,7 +94,7 @@ function CareerLaunchAppShell() {
   const handleRegistrationSubmit = (registration: StudentRegistration) => {
     setRegistrations((prev) => [registration, ...prev]);
     setLatestRegistration(registration);
-    trackEvent(EVENT_SIGNUP_COMPLETED);
+    void trackSignupCompleted(registration.id);
     navigate({name: 'registration-success'});
   };
 

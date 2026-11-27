@@ -1,5 +1,8 @@
-import {ArrowLeft, Briefcase, Plus, X} from 'lucide-react';
+import {AlertCircle, ArrowLeft, Briefcase, Plus, X} from 'lucide-react';
 import {useState, type FormEvent} from 'react';
+import {useFlagsmithAvailability} from '../components/experimentation/CareerLaunchFlagsmithProvider';
+import {ApiError} from '../services/apiClient';
+import {submitStudentRegistration} from '../services/registrationService';
 import type {Internship} from '../types/internship';
 import type {PageRoute} from '../types/navigation';
 import type {
@@ -24,6 +27,7 @@ export function StudentRegistrationPage({
   onSubmitRegistration,
   onNavigate,
 }: StudentRegistrationPageProps) {
+  const {visitorId} = useFlagsmithAvailability();
   const [values, setValues] = useState<RegistrationFormValues>({
     fullName: '',
     email: '',
@@ -35,6 +39,8 @@ export function StudentRegistrationPage({
   });
   const [skillsList, setSkillsList] = useState<string[]>([]);
   const [errors, setErrors] = useState<RegistrationFormErrors>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const selectedInternship = internships.find((item) => item.id === values.internshipId);
 
@@ -94,8 +100,13 @@ export function StudentRegistrationPage({
     return nextErrors;
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isSubmitting) {
+      return;
+    }
+
+    setSubmitError(null);
 
     const pendingSkills = values.skillsText
       .split(',')
@@ -114,21 +125,51 @@ export function StudentRegistrationPage({
       return;
     }
 
-    const registration: StudentRegistration = {
-      id: `reg-${Date.now()}`,
-      fullName: values.fullName.trim(),
-      email: values.email.trim(),
-      college: values.college.trim(),
-      course: values.course.trim(),
-      graduationYear: values.graduationYear,
-      skills: mergedSkills,
-      internshipId: selectedInternship?.id,
-      internshipTitle: selectedInternship?.title,
-      companyName: selectedInternship?.company,
-      submittedAt: new Date().toISOString().slice(0, 10),
-    };
+    const numericInternshipId = /^\d+$/.test(values.internshipId.trim())
+      ? Number(values.internshipId.trim())
+      : null;
 
-    onSubmitRegistration(registration);
+    setIsSubmitting(true);
+    try {
+      const response = await submitStudentRegistration({
+        full_name: values.fullName.trim(),
+        email: values.email.trim(),
+        college: values.college.trim(),
+        course: values.course.trim(),
+        graduation_year: Number(values.graduationYear),
+        skills: mergedSkills,
+        internship_id: numericInternshipId,
+        experiment_identity: visitorId,
+      });
+
+      const registration: StudentRegistration = {
+        id: String(response.id),
+        fullName: response.user.full_name,
+        email: response.user.email,
+        college: response.user.college,
+        course: response.user.course,
+        graduationYear: String(response.user.graduation_year),
+        skills: response.user.skills,
+        internshipId: selectedInternship?.id,
+        internshipTitle: response.internship?.title ?? selectedInternship?.title,
+        companyName: response.internship?.company ?? selectedInternship?.company,
+        submittedAt: response.created_at.slice(0, 10),
+      };
+
+      onSubmitRegistration(registration);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setSubmitError(error.detail);
+      } else if (error instanceof Error) {
+        setSubmitError(
+          `Unable to complete registration (${error.message}). Please ensure the FastAPI backend is running and try again.`,
+        );
+      } else {
+        setSubmitError('Unable to complete registration. Please try again.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -152,15 +193,12 @@ export function StudentRegistrationPage({
 
         <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
           <div>
-            <p className="text-xs font-semibold text-purple-700">
-              Student Profile · Sample Preview Form
-            </p>
+            <p className="text-xs font-semibold text-purple-700">Student Profile</p>
             <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               Student Registration
             </h1>
             <p className="mt-1.5 text-sm text-slate-600">
-              Complete your student details below. Submissions update the local preview session
-              for the Admin Dashboard.
+              Complete your student details below to register through the CareerLaunch API.
             </p>
           </div>
 
@@ -176,6 +214,16 @@ export function StudentRegistrationPage({
                   {selectedInternship.duration}
                 </p>
               </div>
+            </div>
+          )}
+
+          {submitError && (
+            <div
+              role="alert"
+              className="mt-6 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+              <p>{submitError}</p>
             </div>
           )}
 
@@ -384,16 +432,18 @@ export function StudentRegistrationPage({
               <button
                 type="button"
                 onClick={() => onNavigate({name: 'internships'})}
-                className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
+                disabled={isSubmitting}
+                className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
               >
                 Cancel
               </button>
 
               <button
                 type="submit"
-                className="rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:from-blue-700 hover:to-purple-700 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 cursor-pointer"
+                disabled={isSubmitting}
+                className="rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:from-blue-700 hover:to-purple-700 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60 cursor-pointer"
               >
-                Submit Registration
+                {isSubmitting ? 'Submitting...' : 'Submit Registration'}
               </button>
             </div>
           </form>

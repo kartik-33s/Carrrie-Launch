@@ -1,15 +1,24 @@
 import flagsmith from '@flagsmith/flagsmith';
-import {FlagsmithContext, FlagsmithProvider} from '@flagsmith/flagsmith/react';
+import {FlagsmithProvider} from '@flagsmith/flagsmith/react';
 import type {IFlagsmith} from '@flagsmith/flagsmith/types';
-import {createContext, useCallback, useContext, useMemo, type ReactNode} from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  type ReactNode,
+} from 'react';
 import {
   createFlagsmithInitOptions,
   getFlagsmithEnvironmentId,
 } from '../../config/flagsmith';
+import {
+  createExperimentTracker,
+  type ExperimentTracker,
+} from '../../services/experimentTracking';
 import {getOrCreateVisitorId} from '../../services/visitorIdentity';
 import type {
   ExperimentFlagMap,
-  ExperimentMetricEvent,
   FlagsmithAvailabilityState,
 } from '../../types/experimentation';
 
@@ -18,51 +27,92 @@ const FlagsmithAvailabilityContext = createContext<FlagsmithAvailabilityState>({
   visitorId: '',
 });
 
+const NOOP_TRACKER: ExperimentTracker = {
+  async trackCtaClicked() {
+    return false;
+  },
+  async trackSignupCompleted() {
+    return false;
+  },
+  async flushEvents() {},
+};
+
+const ExperimentTrackerContext = createContext<ExperimentTracker>(NOOP_TRACKER);
+
 export function useFlagsmithAvailability(): FlagsmithAvailabilityState {
   return useContext(FlagsmithAvailabilityContext);
 }
 
-export function useSafeTrackEvent() {
-  const client = useContext(FlagsmithContext);
-
-  return useCallback(
-    (event: ExperimentMetricEvent, metadata?: Record<string, unknown>) => {
-      if (client && client.eventsEnabled) {
-        client.trackEvent(event, metadata ? {metadata} : undefined);
-      }
-    },
-    [client],
-  );
+export function useExperimentTracker(): ExperimentTracker {
+  return useContext(ExperimentTrackerContext);
 }
 
 interface CareerLaunchFlagsmithProviderProps {
   children: ReactNode;
   environmentId?: string;
   flagsmithClient?: IFlagsmith<ExperimentFlagMap>;
+  onTrackingError?: (error: unknown) => void;
 }
 
 export function CareerLaunchFlagsmithProvider({
   children,
   environmentId,
   flagsmithClient,
+  onTrackingError,
 }: CareerLaunchFlagsmithProviderProps) {
   const resolvedEnvironmentId = (environmentId ?? getFlagsmithEnvironmentId()).trim();
   const visitorId = useMemo(() => getOrCreateVisitorId(), []);
+  const isConfigured = resolvedEnvironmentId.length > 0;
   const resolvedClient = (flagsmithClient ??
     (flagsmith as unknown as IFlagsmith<ExperimentFlagMap>));
 
   const availabilityValue = useMemo<FlagsmithAvailabilityState>(
     () => ({
-      isConfigured: resolvedEnvironmentId.length > 0,
+      isConfigured,
       visitorId,
     }),
-    [resolvedEnvironmentId, visitorId],
+    [isConfigured, visitorId],
   );
 
-  if (!resolvedEnvironmentId) {
+  const tracker = useMemo<ExperimentTracker>(
+    () =>
+      isConfigured
+        ? createExperimentTracker(resolvedClient, visitorId, onTrackingError)
+        : NOOP_TRACKER,
+    [isConfigured, resolvedClient, visitorId, onTrackingError],
+  );
+
+  useEffect(() => {
+    if (!isConfigured || typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void tracker.flushEvents();
+      }
+    };
+
+    const handlePageHide = () => {
+      void tracker.flushEvents();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      void tracker.flushEvents();
+    };
+  }, [isConfigured, tracker]);
+
+  if (!isConfigured) {
     return (
       <FlagsmithAvailabilityContext.Provider value={availabilityValue}>
-        {children}
+        <ExperimentTrackerContext.Provider value={tracker}>
+          {children}
+        </ExperimentTrackerContext.Provider>
       </FlagsmithAvailabilityContext.Provider>
     );
   }
@@ -71,12 +121,14 @@ export function CareerLaunchFlagsmithProvider({
 
   return (
     <FlagsmithAvailabilityContext.Provider value={availabilityValue}>
-      <FlagsmithProvider
-        flagsmith={resolvedClient as unknown as IFlagsmith}
-        options={options as unknown as Parameters<typeof FlagsmithProvider>[0]['options']}
-      >
-        {children}
-      </FlagsmithProvider>
+      <ExperimentTrackerContext.Provider value={tracker}>
+        <FlagsmithProvider
+          flagsmith={resolvedClient as unknown as IFlagsmith}
+          options={options as unknown as Parameters<typeof FlagsmithProvider>[0]['options']}
+        >
+          {children}
+        </FlagsmithProvider>
+      </ExperimentTrackerContext.Provider>
     </FlagsmithAvailabilityContext.Provider>
   );
 }

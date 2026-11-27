@@ -1,6 +1,6 @@
 import {ArrowRight} from 'lucide-react';
-import {EVENT_CTA_CLICKED} from '../../types/experimentation';
-import {useSafeTrackEvent} from '../experimentation/CareerLaunchFlagsmithProvider';
+import {useRef} from 'react';
+import {useExperimentTracker} from '../experimentation/CareerLaunchFlagsmithProvider';
 
 interface HeroCtaProps {
   label?: string;
@@ -9,14 +9,18 @@ interface HeroCtaProps {
 
 /**
  * Dedicated CTA component kept separate from HeroHeadline.
- * Preserves the exact default CTA appearance and records `cta_clicked`
- * when Flagsmith event tracking is enabled.
+ * Preserves the exact default CTA appearance, guards against duplicate click
+ * events from repeated handler execution, and flushes cta_clicked safely.
  */
 export function HeroCta({label = 'Explore Internships', onClick}: HeroCtaProps) {
-  const trackEvent = useSafeTrackEvent();
+  const {trackCtaClicked} = useExperimentTracker();
+  const hasTriggeredRef = useRef(false);
 
   const handleClick = () => {
-    trackEvent(EVENT_CTA_CLICKED);
+    if (!hasTriggeredRef.current) {
+      hasTriggeredRef.current = true;
+      void trackCtaClicked();
+    }
     onClick();
   };
 

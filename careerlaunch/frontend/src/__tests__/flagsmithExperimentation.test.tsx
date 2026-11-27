@@ -6,15 +6,21 @@ import type {
   IInitConfig,
   LoadingState,
 } from '@flagsmith/flagsmith/types';
-import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {CareerLaunchFlagsmithProvider} from '../components/experimentation/CareerLaunchFlagsmithProvider';
+import {
+  CareerLaunchFlagsmithProvider,
+  useExperimentTracker,
+} from '../components/experimentation/CareerLaunchFlagsmithProvider';
 import {HeroCta} from '../components/home/HeroCta';
 import {HeroHeadline} from '../components/home/HeroHeadline';
+import {SAMPLE_INTERNSHIPS} from '../data/sampleInternships';
+import {StudentRegistrationPage} from '../pages/StudentRegistrationPage';
 import {VISITOR_ID_STORAGE_KEY, isValidUuid} from '../services/visitorIdentity';
 import {
   DEFAULT_HEADLINE,
   EVENT_CTA_CLICKED,
+  EVENT_SIGNUP_COMPLETED,
   HEADLINE_FLAG_KEY,
   type ExperimentFlagMap,
 } from '../types/experimentation';
@@ -56,6 +62,7 @@ function createMockFlagsmithClient(initialLoadingState?: LoadingState) {
     })),
     getExperimentFlag: vi.fn((key: string) => flags[key as keyof ExperimentFlagMap] ?? null),
     trackEvent: vi.fn(),
+    flushEvents: vi.fn(async () => {}),
     setMockResponse(nextFlags, nextLoadingState) {
       flags = nextFlags;
       loadingState = nextLoadingState;
@@ -76,6 +83,41 @@ function createMockFlagsmithClient(initialLoadingState?: LoadingState) {
   };
 }
 
+function RegistrationHarness({
+  onSuccess,
+}: {
+  onSuccess: (reg: unknown) => void;
+}) {
+  const {trackSignupCompleted} = useExperimentTracker();
+
+  return (
+    <StudentRegistrationPage
+      internships={SAMPLE_INTERNSHIPS}
+      onSubmitRegistration={(reg) => {
+        void trackSignupCompleted(reg.id);
+        onSuccess(reg);
+      }}
+      onNavigate={vi.fn()}
+    />
+  );
+}
+
+function fillValidRegistrationForm() {
+  fireEvent.change(screen.getByLabelText('Full Name'), {
+    target: {value: 'Aarav Mehta'},
+  });
+  fireEvent.change(screen.getByLabelText('Email Address'), {
+    target: {value: 'aarav@college.edu'},
+  });
+  fireEvent.change(screen.getByLabelText('College / University'), {
+    target: {value: 'National Institute of Technology'},
+  });
+  fireEvent.change(screen.getByLabelText('Course / Major'), {
+    target: {value: 'B.Tech Computer Science'},
+  });
+  fireEvent.click(screen.getByRole('button', {name: '+ React'}));
+}
+
 describe('Flagsmith Experimentation Integration', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -83,6 +125,7 @@ describe('Flagsmith Experimentation Integration', () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
   });
 
   it('identifies the visitor with a persistent anonymous UUID and enables events before requesting flags', () => {
@@ -159,7 +202,7 @@ describe('Flagsmith Experimentation Integration', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders the treatment variant returned by useExperiment', () => {
+  it('renders treatment variant and avoids duplicate exposure recording on React re-renders', () => {
     const mockClient = createMockFlagsmithClient({
       error: null,
       isFetching: true,
@@ -167,7 +210,7 @@ describe('Flagsmith Experimentation Integration', () => {
       source: FlagSource.NONE,
     });
 
-    render(
+    const {rerender} = render(
       <CareerLaunchFlagsmithProvider
         environmentId="dev-env-client-key"
         flagsmithClient={mockClient}
@@ -199,6 +242,18 @@ describe('Flagsmith Experimentation Integration', () => {
       );
     });
 
+    expect(mockClient.getExperimentFlag).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <CareerLaunchFlagsmithProvider
+        environmentId="dev-env-client-key"
+        flagsmithClient={mockClient}
+      >
+        <HeroHeadline fallbackText="Different Fallback Prop" />
+      </CareerLaunchFlagsmithProvider>,
+    );
+
+    expect(mockClient.getExperimentFlag).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole('heading', {
         level: 1,
@@ -253,7 +308,7 @@ describe('Flagsmith Experimentation Integration', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps the HeroCta label unchanged and tracks cta_clicked on click', () => {
+  it('tracks cta_clicked once with anonymous UUID and flushes even if clicked repeatedly', async () => {
     const mockClient = createMockFlagsmithClient({
       error: null,
       isFetching: false,
@@ -273,8 +328,123 @@ describe('Flagsmith Experimentation Integration', () => {
 
     const button = screen.getByRole('button', {name: 'Explore Internships'});
     fireEvent.click(button);
+    fireEvent.click(button);
 
-    expect(mockClient.trackEvent).toHaveBeenCalledWith(EVENT_CTA_CLICKED, undefined);
-    expect(onNavigate).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(mockClient.flushEvents).toHaveBeenCalledTimes(1);
+    });
+
+    const visitorUuid = window.localStorage.getItem(VISITOR_ID_STORAGE_KEY);
+    expect(mockClient.trackEvent).toHaveBeenCalledTimes(1);
+    expect(mockClient.trackEvent).toHaveBeenCalledWith(EVENT_CTA_CLICKED, {
+      identifier: visitorUuid,
+    });
+    expect(onNavigate).toHaveBeenCalledTimes(2);
+  });
+
+  it('records signup_completed with anonymous UUID only after FastAPI confirms registration', async () => {
+    const mockClient = createMockFlagsmithClient({
+      error: null,
+      isFetching: false,
+      isLoading: false,
+      source: FlagSource.SERVER,
+    });
+    const onSuccess = vi.fn();
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 99,
+          user_id: 12,
+          internship_id: null,
+          experiment_identity: 'ignored-by-test',
+          created_at: '2026-11-27T09:45:00Z',
+          user: {
+            id: 12,
+            full_name: 'Aarav Mehta',
+            email: 'aarav@college.edu',
+            college: 'National Institute of Technology',
+            course: 'B.Tech Computer Science',
+            graduation_year: 2027,
+            skills: ['React'],
+            created_at: '2026-11-27T09:45:00Z',
+          },
+          internship: null,
+        }),
+        {status: 201, headers: {'Content-Type': 'application/json'}},
+      ),
+    );
+
+    render(
+      <CareerLaunchFlagsmithProvider
+        environmentId="dev-env-client-key"
+        flagsmithClient={mockClient}
+      >
+        <RegistrationHarness onSuccess={onSuccess} />
+      </CareerLaunchFlagsmithProvider>,
+    );
+
+    fillValidRegistrationForm();
+    fireEvent.click(screen.getByRole('button', {name: 'Submit Registration'}));
+
+    const visitorUuid = window.localStorage.getItem(VISITOR_ID_STORAGE_KEY);
+
+    await waitFor(() => {
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    const requestBody = JSON.parse(
+      (fetchSpy.mock.calls[0]?.[1] as RequestInit).body as string,
+    );
+    expect(requestBody.experiment_identity).toBe(visitorUuid);
+    expect(requestBody.experiment_identity).not.toBe('aarav@college.edu');
+
+    expect(mockClient.trackEvent).toHaveBeenCalledTimes(1);
+    expect(mockClient.trackEvent).toHaveBeenCalledWith(EVENT_SIGNUP_COMPLETED, {
+      identifier: visitorUuid,
+      metadata: {registration_id: '99'},
+    });
+    expect(mockClient.flushEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not record signup_completed when FastAPI registration fails', async () => {
+    const mockClient = createMockFlagsmithClient({
+      error: null,
+      isFetching: false,
+      isLoading: false,
+      source: FlagSource.SERVER,
+    });
+    const onSuccess = vi.fn();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          detail: 'A student registration with this email address already exists.',
+        }),
+        {status: 409, headers: {'Content-Type': 'application/json'}},
+      ),
+    );
+
+    render(
+      <CareerLaunchFlagsmithProvider
+        environmentId="dev-env-client-key"
+        flagsmithClient={mockClient}
+      >
+        <RegistrationHarness onSuccess={onSuccess} />
+      </CareerLaunchFlagsmithProvider>,
+    );
+
+    fillValidRegistrationForm();
+    fireEvent.click(screen.getByRole('button', {name: 'Submit Registration'}));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /already exists/i,
+      );
+    });
+
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(mockClient.trackEvent).not.toHaveBeenCalled();
+    expect(mockClient.flushEvents).not.toHaveBeenCalled();
   });
 });
