@@ -1,0 +1,6 @@
+{
+  "name": "CareerLaunch",
+  "description": "CareerLaunch – Internship Discovery Platform powered by React, TypeScript, Vite, Tailwind CSS, and FastAPI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

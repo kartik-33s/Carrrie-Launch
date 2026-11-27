@@ -1,0 +1,1 @@
+"""CareerLaunch FastAPI backend package."""
