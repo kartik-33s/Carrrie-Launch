@@ -1,4 +1,8 @@
 import {useCallback, useEffect, useState} from 'react';
+import {
+  CareerLaunchFlagsmithProvider,
+  useSafeTrackEvent,
+} from './components/experimentation/CareerLaunchFlagsmithProvider';
 import {Footer} from './components/layout/Footer';
 import {Navbar} from './components/layout/Navbar';
 import {SAMPLE_INTERNSHIPS} from './data/sampleInternships';
@@ -9,6 +13,7 @@ import {InternshipDetailsPage} from './pages/InternshipDetailsPage';
 import {InternshipsPage} from './pages/InternshipsPage';
 import {RegistrationSuccessPage} from './pages/RegistrationSuccessPage';
 import {StudentRegistrationPage} from './pages/StudentRegistrationPage';
+import {EVENT_SIGNUP_COMPLETED} from './types/experimentation';
 import type {PageRoute} from './types/navigation';
 import type {StudentRegistration} from './types/registration';
 
@@ -60,7 +65,8 @@ function routeToHash(route: PageRoute): string {
   }
 }
 
-export default function App() {
+function CareerLaunchAppShell() {
+  const trackEvent = useSafeTrackEvent();
   const [route, setRoute] = useState<PageRoute>(() =>
     parseHashToRoute(window.location.hash),
   );
@@ -89,6 +95,7 @@ export default function App() {
   const handleRegistrationSubmit = (registration: StudentRegistration) => {
     setRegistrations((prev) => [registration, ...prev]);
     setLatestRegistration(registration);
+    trackEvent(EVENT_SIGNUP_COMPLETED);
     navigate({name: 'registration-success'});
   };
 
@@ -140,5 +147,13 @@ export default function App() {
       <main className="flex-1">{renderPage()}</main>
       <Footer onNavigate={navigate} />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <CareerLaunchFlagsmithProvider>
+      <CareerLaunchAppShell />
+    </CareerLaunchFlagsmithProvider>
   );
 }

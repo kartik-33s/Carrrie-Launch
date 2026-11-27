@@ -1,4 +1,6 @@
 import {ArrowRight} from 'lucide-react';
+import {EVENT_CTA_CLICKED} from '../../types/experimentation';
+import {useSafeTrackEvent} from '../experimentation/CareerLaunchFlagsmithProvider';
 
 interface HeroCtaProps {
   label?: string;
@@ -6,14 +8,22 @@ interface HeroCtaProps {
 }
 
 /**
- * Dedicated CTA component kept separate from HeroHeadline for future
- * Flagsmith experimentation integration.
+ * Dedicated CTA component kept separate from HeroHeadline.
+ * Preserves the exact default CTA appearance and records `cta_clicked`
+ * when Flagsmith event tracking is enabled.
  */
 export function HeroCta({label = 'Explore Internships', onClick}: HeroCtaProps) {
+  const trackEvent = useSafeTrackEvent();
+
+  const handleClick = () => {
+    trackEvent(EVENT_CTA_CLICKED);
+    onClick();
+  };
+
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={handleClick}
       className="group inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:from-blue-700 hover:to-purple-700 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 whitespace-nowrap shrink-0 cursor-pointer"
     >
       <span>{label}</span>

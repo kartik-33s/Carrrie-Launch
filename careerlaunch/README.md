@@ -121,6 +121,20 @@ chmod +x scripts/dev.sh
 | Variable | Description | Default |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | Base URL for FastAPI requests | `http://localhost:8000` |
+| `VITE_FLAGSMITH_ENVIRONMENT_ID` | Flagsmith Client-side Environment Key | `""` |
+
+## Flagsmith Experimentation Setup
+
+1. In Flagsmith, open your project and select your environment (e.g. **Development**).
+2. Go to **Environment Settings -> SDK Keys** and copy the **Client-side Environment Key** (never use a Server-side or Admin API key in frontend code).
+3. Add it to `careerlaunch/frontend/.env`:
+   ```env
+   VITE_FLAGSMITH_ENVIRONMENT_ID=<your-client-side-environment-key>
+   ```
+4. Create a multivariate feature flag named `internship_headline` with:
+   - Control (50%): `Find Your Next Internship`
+   - Treatment (50%): `Launch Your Career with the Right Internship`
+
 
 ## Database Setup & Migrations (PostgreSQL + Alembic)
 
