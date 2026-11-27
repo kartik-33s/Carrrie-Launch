@@ -62,6 +62,62 @@ INITIAL_INTERNSHIPS = [
         "duration": "12 weeks",
         "is_active": True,
     },
+    {
+        "title": "Associate Product Management Intern",
+        "company": "HarborPay",
+        "location": "Remote",
+        "description": (
+            "Partner with product managers across discovery, structured requirement writing, "
+            "and onboarding funnel analytics."
+        ),
+        "required_skills": ["Product Specs", "SQL", "User Interviews", "Analytics", "Roadmapping"],
+        "category": "Product Management",
+        "internship_type": "Remote",
+        "duration": "12 weeks",
+        "is_active": True,
+    },
+    {
+        "title": "Full-Stack Software Intern",
+        "company": "Kestrel AI Systems",
+        "location": "Austin",
+        "description": (
+            "Ship end-to-end features spanning React interfaces and Python microservices "
+            "with structured validation and automated tests."
+        ),
+        "required_skills": ["TypeScript", "React", "Python", "PostgreSQL", "Docker"],
+        "category": "Software Engineering",
+        "internship_type": "On-site",
+        "duration": "14 weeks",
+        "is_active": True,
+    },
+    {
+        "title": "Product Marketing & Growth Intern",
+        "company": "Clearview EdTech",
+        "location": "New York",
+        "description": (
+            "Craft campaign copy, coordinate campus workshops, and measure student sign-up "
+            "conversion performance."
+        ),
+        "required_skills": ["Copywriting", "Campaign Analytics", "SEO", "Content Strategy", "Spreadsheets"],
+        "category": "Marketing & Growth",
+        "internship_type": "Hybrid",
+        "duration": "10 weeks",
+        "is_active": True,
+    },
+    {
+        "title": "Applied Machine Learning Intern",
+        "company": "Solstice Health",
+        "location": "Remote",
+        "description": (
+            "Benchmark NLP classification pipelines in Python and collaborate on lightweight "
+            "FastAPI inference wrappers."
+        ),
+        "required_skills": ["Python", "Scikit-Learn", "NLP", "PyTorch", "FastAPI"],
+        "category": "Data Science",
+        "internship_type": "Remote",
+        "duration": "16 weeks",
+        "is_active": True,
+    },
 ]
 
 

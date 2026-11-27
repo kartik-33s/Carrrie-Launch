@@ -1,5 +1,5 @@
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.internship import Internship
@@ -32,12 +32,18 @@ def list_internships(
 
     if search and search.strip():
         pattern = f"%{search.strip()}%"
+        dialect_name = db.bind.dialect.name if db.bind is not None else "postgresql"
+        skills_expr = (
+            func.array_to_string(Internship.required_skills, ",")
+            if dialect_name == "postgresql"
+            else cast(Internship.required_skills, String)
+        )
         stmt = stmt.where(
             or_(
                 Internship.title.ilike(pattern),
                 Internship.company.ilike(pattern),
                 Internship.description.ilike(pattern),
-                func.array_to_string(Internship.required_skills, ",").ilike(pattern),
+                skills_expr.ilike(pattern),
             )
         )
 

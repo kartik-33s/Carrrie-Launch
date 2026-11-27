@@ -23,8 +23,8 @@ export function RegistrationSuccessPage({
             Registration Submitted
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
-            Your student profile has been recorded in the frontend preview session and is now
-            visible on the Admin Dashboard.
+            Your student profile has been saved to CareerLaunch and is now visible on the Admin
+            Dashboard.
           </p>
 
           {registration && (

@@ -12,10 +12,10 @@ export interface Internship {
   title: string;
   company: string;
   location: string;
-  category: InternshipCategory;
-  type: InternshipType;
+  category: InternshipCategory | (string & {});
+  type: InternshipType | (string & {});
   duration: string;
-  stipend: string;
+  stipend?: string;
   postedLabel: string;
   featured: boolean;
   summary: string;

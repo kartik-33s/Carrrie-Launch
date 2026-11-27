@@ -5,8 +5,6 @@ import {
 } from './components/experimentation/CareerLaunchFlagsmithProvider';
 import {Footer} from './components/layout/Footer';
 import {Navbar} from './components/layout/Navbar';
-import {SAMPLE_INTERNSHIPS} from './data/sampleInternships';
-import {SAMPLE_REGISTRATIONS} from './data/sampleRegistrations';
 import {AdminDashboardPage} from './pages/AdminDashboardPage';
 import {ExperimentAnalyticsPage} from './pages/ExperimentAnalyticsPage';
 import {HomePage} from './pages/HomePage';
@@ -14,6 +12,9 @@ import {InternshipDetailsPage} from './pages/InternshipDetailsPage';
 import {InternshipsPage} from './pages/InternshipsPage';
 import {RegistrationSuccessPage} from './pages/RegistrationSuccessPage';
 import {StudentRegistrationPage} from './pages/StudentRegistrationPage';
+import {ApiError} from './services/apiClient';
+import {fetchInternships} from './services/internshipService';
+import type {Internship} from './types/internship';
 import type {PageRoute} from './types/navigation';
 import type {StudentRegistration} from './types/registration';
 
@@ -75,10 +76,49 @@ function CareerLaunchAppShell() {
   const [route, setRoute] = useState<PageRoute>(() =>
     parseHashToRoute(window.location.hash),
   );
-  const [registrations, setRegistrations] =
-    useState<StudentRegistration[]>(SAMPLE_REGISTRATIONS);
+  const [internships, setInternships] = useState<Internship[]>([]);
+  const [isInternshipsLoading, setIsInternshipsLoading] = useState(true);
+  const [internshipsError, setInternshipsError] = useState<string | null>(null);
+  const [registrationVersion, setRegistrationVersion] = useState(0);
   const [latestRegistration, setLatestRegistration] =
     useState<StudentRegistration | null>(null);
+
+  const loadInternships = useCallback(async (signal?: AbortSignal) => {
+    setIsInternshipsLoading(true);
+    setInternshipsError(null);
+
+    try {
+      const response = await fetchInternships(undefined, signal);
+      if (!signal?.aborted) {
+        setInternships(response.items);
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return;
+      }
+      if (!signal?.aborted) {
+        if (error instanceof ApiError) {
+          setInternshipsError(error.detail);
+        } else if (error instanceof Error) {
+          setInternshipsError(
+            `Unable to connect to the FastAPI catalog (${error.message}).`,
+          );
+        } else {
+          setInternshipsError('Unable to load internship listings.');
+        }
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setIsInternshipsLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadInternships(controller.signal);
+    return () => controller.abort();
+  }, [loadInternships]);
 
   const navigate = useCallback((nextRoute: PageRoute) => {
     const nextHash = routeToHash(nextRoute);
@@ -98,8 +138,8 @@ function CareerLaunchAppShell() {
   }, []);
 
   const handleRegistrationSubmit = (registration: StudentRegistration) => {
-    setRegistrations((prev) => [registration, ...prev]);
     setLatestRegistration(registration);
+    setRegistrationVersion((prev) => prev + 1);
     void trackSignupCompleted(registration.id);
     navigate({name: 'registration-success'});
   };
@@ -107,23 +147,46 @@ function CareerLaunchAppShell() {
   const renderPage = () => {
     switch (route.name) {
       case 'home':
-        return <HomePage internships={SAMPLE_INTERNSHIPS} onNavigate={navigate} />;
+        return (
+          <HomePage
+            internships={internships}
+            isLoading={isInternshipsLoading}
+            error={internshipsError}
+            onRetry={() => void loadInternships()}
+            onNavigate={navigate}
+          />
+        );
       case 'internships':
         return (
-          <InternshipsPage internships={SAMPLE_INTERNSHIPS} onNavigate={navigate} />
+          <InternshipsPage
+            internships={internships}
+            isLoading={isInternshipsLoading}
+            error={internshipsError}
+            onRetry={() => void loadInternships()}
+            onNavigate={navigate}
+          />
         );
       case 'internship-details': {
-        const selected = SAMPLE_INTERNSHIPS.find(
-          (item) => item.id === route.internshipId,
+        const selected = internships.find((item) => item.id === route.internshipId);
+        return (
+          <InternshipDetailsPage
+            internship={selected}
+            internshipId={route.internshipId}
+            isCatalogLoading={isInternshipsLoading}
+            catalogError={internshipsError}
+            onNavigate={navigate}
+          />
         );
-        return <InternshipDetailsPage internship={selected} onNavigate={navigate} />;
       }
       case 'register':
         return (
           <StudentRegistrationPage
             key={route.internshipId ?? 'general'}
-            internships={SAMPLE_INTERNSHIPS}
+            internships={internships}
             selectedInternshipId={route.internshipId}
+            isInternshipsLoading={isInternshipsLoading}
+            internshipsError={internshipsError}
+            onRetryInternships={() => void loadInternships()}
             onSubmitRegistration={handleRegistrationSubmit}
             onNavigate={navigate}
           />
@@ -138,8 +201,8 @@ function CareerLaunchAppShell() {
       case 'admin':
         return (
           <AdminDashboardPage
-            internships={SAMPLE_INTERNSHIPS}
-            registrations={registrations}
+            internships={internships}
+            refreshTrigger={registrationVersion}
             onNavigate={navigate}
           />
         );

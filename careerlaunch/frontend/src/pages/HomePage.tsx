@@ -10,16 +10,37 @@ import type {PageRoute} from '../types/navigation';
 interface HomePageProps {
   internships: Internship[];
   onNavigate: (route: PageRoute) => void;
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
-export function HomePage({internships, onNavigate}: HomePageProps) {
+export function HomePage({
+  internships,
+  onNavigate,
+  isLoading = false,
+  error = null,
+  onRetry,
+}: HomePageProps) {
   const {show_featured_section} = useCareerLaunchConfig();
 
   return (
     <div>
-      <HeroSection featuredInternships={internships} onNavigate={onNavigate} />
+      <HeroSection
+        featuredInternships={internships}
+        onNavigate={onNavigate}
+        isLoading={isLoading}
+        error={error}
+        onRetry={onRetry}
+      />
       {show_featured_section ? (
-        <FeaturedInternshipsSection internships={internships} onNavigate={onNavigate} />
+        <FeaturedInternshipsSection
+          internships={internships}
+          onNavigate={onNavigate}
+          isLoading={isLoading}
+          error={error}
+          onRetry={onRetry}
+        />
       ) : null}
       <WhyChooseSection />
       <HowItWorksSection onNavigate={onNavigate} />

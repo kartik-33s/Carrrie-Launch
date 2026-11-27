@@ -135,6 +135,27 @@ chmod +x scripts/dev.sh
    - Control (50%): `Find Your Next Internship`
    - Treatment (50%): `Launch Your Career with the Right Internship`
 
+### Development QA Traffic Generator (`scripts/qa_traffic.py`)
+
+Install the Flagsmith Python SDK (`flagsmith>=6.3.0`) and run the QA traffic script strictly against the **Development** environment:
+
+```bash
+pip install -r careerlaunch/scripts/requirements.txt
+export FLAGSMITH_ENV=development
+export FLAGSMITH_DEV_ENVIRONMENT_KEY=<your-development-environment-key>
+
+python3 careerlaunch/scripts/qa_traffic.py \
+  --env development \
+  --visitors 50 \
+  --cta-rate 35 \
+  --signup-rate 12 \
+  --min-delay 0.05 \
+  --max-delay 0.25
+```
+
+- The script refuses to run if `--env` or ambient environment variables indicate `production` or if the key matches `FLAGSMITH_PROD_ENVIRONMENT_KEY`.
+- Verify exposures (`$flag_exposure`), `cta_clicked`, and `signup_completed` events in Flagsmith under **Experiments → CareerLaunch Headline Experiment** (Development environment) and in the CareerLaunch **Experiment Analytics** page (`#/analytics`).
+
 
 ## Database Setup & Migrations (PostgreSQL + Alembic)
 

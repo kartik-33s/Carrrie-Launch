@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import DateTime, Integer, JSON, String, func
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -16,7 +16,10 @@ class User(Base):
     college: Mapped[str] = mapped_column(String(200), nullable=False)
     course: Mapped[str] = mapped_column(String(150), nullable=False)
     graduation_year: Mapped[int] = mapped_column(Integer, nullable=False)
-    skills: Mapped[list[str]] = mapped_column(ARRAY(String(100)), nullable=False)
+    skills: Mapped[list[str]] = mapped_column(
+        ARRAY(String(100)).with_variant(JSON(), "sqlite"),
+        nullable=False,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

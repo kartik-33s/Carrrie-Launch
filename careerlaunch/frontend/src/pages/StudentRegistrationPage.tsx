@@ -1,4 +1,4 @@
-import {AlertCircle, ArrowLeft, Briefcase, Plus, X} from 'lucide-react';
+import {AlertCircle, ArrowLeft, Briefcase, Plus, RefreshCw, X} from 'lucide-react';
 import {useState, type FormEvent} from 'react';
 import {useFlagsmithAvailability} from '../components/experimentation/CareerLaunchFlagsmithProvider';
 import {ApiError} from '../services/apiClient';
@@ -16,6 +16,9 @@ interface StudentRegistrationPageProps {
   selectedInternshipId?: string;
   onSubmitRegistration: (registration: StudentRegistration) => void;
   onNavigate: (route: PageRoute) => void;
+  isInternshipsLoading?: boolean;
+  internshipsError?: string | null;
+  onRetryInternships?: () => void;
 }
 
 const GRADUATION_YEARS = ['2026', '2027', '2028', '2029', '2030'];
@@ -26,6 +29,9 @@ export function StudentRegistrationPage({
   selectedInternshipId,
   onSubmitRegistration,
   onNavigate,
+  isInternshipsLoading = false,
+  internshipsError = null,
+  onRetryInternships,
 }: StudentRegistrationPageProps) {
   const {visitorId} = useFlagsmithAvailability();
   const [values, setValues] = useState<RegistrationFormValues>({
@@ -97,6 +103,11 @@ export function StudentRegistrationPage({
     if (finalSkills.length === 0) {
       nextErrors.skillsText = 'Add at least one skill.';
     }
+    const trimmedInternshipId = values.internshipId.trim();
+    if (trimmedInternshipId && !/^\d+$/.test(trimmedInternshipId)) {
+      nextErrors.internshipId =
+        'Selected internship ID is not a valid database record. Choose a listed role or General Student Profile.';
+    }
     return nextErrors;
   };
 
@@ -125,8 +136,9 @@ export function StudentRegistrationPage({
       return;
     }
 
-    const numericInternshipId = /^\d+$/.test(values.internshipId.trim())
-      ? Number(values.internshipId.trim())
+    const trimmedInternshipId = values.internshipId.trim();
+    const numericInternshipId = trimmedInternshipId
+      ? Number(trimmedInternshipId)
       : null;
 
     setIsSubmitting(true);
@@ -150,7 +162,10 @@ export function StudentRegistrationPage({
         course: response.user.course,
         graduationYear: String(response.user.graduation_year),
         skills: response.user.skills,
-        internshipId: selectedInternship?.id,
+        internshipId:
+          response.internship_id !== null
+            ? String(response.internship_id)
+            : selectedInternship?.id,
         internshipTitle: response.internship?.title ?? selectedInternship?.title,
         companyName: response.internship?.company ?? selectedInternship?.company,
         submittedAt: response.created_at.slice(0, 10),
@@ -217,6 +232,31 @@ export function StudentRegistrationPage({
             </div>
           )}
 
+          {internshipsError && internships.length === 0 ? (
+            <div
+              role="note"
+              className="mt-6 flex items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                <p>
+                  Internship listings could not be loaded ({internshipsError}). You can still
+                  register a general student profile or retry loading roles.
+                </p>
+              </div>
+              {onRetryInternships ? (
+                <button
+                  type="button"
+                  onClick={onRetryInternships}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
           {submitError && (
             <div
               role="alert"
@@ -235,18 +275,27 @@ export function StudentRegistrationPage({
               <select
                 id="target-internship"
                 value={values.internshipId}
-                onChange={(event) =>
-                  setValues((prev) => ({...prev, internshipId: event.target.value}))
-                }
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15"
+                disabled={isInternshipsLoading && internships.length === 0}
+                onChange={(event) => {
+                  setValues((prev) => ({...prev, internshipId: event.target.value}));
+                  setErrors((prev) => ({...prev, internshipId: undefined}));
+                }}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 disabled:bg-slate-50"
               >
-                <option value="">General Student Profile (No specific role)</option>
+                <option value="">
+                  {isInternshipsLoading && internships.length === 0
+                    ? 'Loading internship listings...'
+                    : 'General Student Profile (No specific role)'}
+                </option>
                 {internships.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.title} — {item.company}
                   </option>
                 ))}
               </select>
+              {errors.internshipId && (
+                <p className="mt-1.5 text-xs font-medium text-red-600">{errors.internshipId}</p>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">

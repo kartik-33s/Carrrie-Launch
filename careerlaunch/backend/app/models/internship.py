@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Integer, String, Text, func, true
+from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text, func, true
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -15,7 +15,10 @@ class Internship(Base):
     company: Mapped[str] = mapped_column(String(150), nullable=False)
     location: Mapped[str] = mapped_column(String(150), index=True, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    required_skills: Mapped[list[str]] = mapped_column(ARRAY(String(100)), nullable=False)
+    required_skills: Mapped[list[str]] = mapped_column(
+        ARRAY(String(100)).with_variant(JSON(), "sqlite"),
+        nullable=False,
+    )
     category: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
     internship_type: Mapped[str] = mapped_column(String(50), index=True, nullable=False)
     duration: Mapped[str] = mapped_column(String(100), nullable=False)
