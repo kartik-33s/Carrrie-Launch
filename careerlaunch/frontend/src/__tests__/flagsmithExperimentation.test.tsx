@@ -449,4 +449,135 @@ describe('Flagsmith Experimentation Integration', () => {
     expect(mockClient.trackEvent).not.toHaveBeenCalled();
     expect(mockClient.flushEvents).not.toHaveBeenCalled();
   });
+
+  it('maps literal Flagsmith control value "control" to "Find Your Next Internship" and never displays "control"', () => {
+    const mockClient = createMockFlagsmithClient({
+      error: null,
+      isFetching: true,
+      isLoading: true,
+      source: FlagSource.NONE,
+    });
+
+    render(
+      <CareerLaunchFlagsmithProvider
+        environmentId="dev-env-client-key"
+        flagsmithClient={mockClient}
+      >
+        <HeroHeadline />
+      </CareerLaunchFlagsmithProvider>,
+    );
+
+    act(() => {
+      mockClient.setMockResponse(
+        {
+          [HEADLINE_FLAG_KEY]: {
+            enabled: true,
+            value: 'control',
+            variant: 'control',
+            experiment: {
+              id: 308028,
+              name: 'CareerLaunch Headline Experiment',
+              inExperiment: true,
+            },
+          },
+        },
+        {
+          error: null,
+          isFetching: false,
+          isLoading: false,
+          source: FlagSource.SERVER,
+        },
+      );
+    });
+
+    expect(
+      screen.getByRole('heading', {level: 1, name: DEFAULT_HEADLINE}),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^control$/i)).not.toBeInTheDocument();
+  });
+
+  it('maps "treatment" key to "Launch Your Career with the Right Internship" and prevents duplicate cta_clicked across remounts/reloads', async () => {
+    const firstClient = createMockFlagsmithClient({
+      error: null,
+      isFetching: false,
+      isLoading: false,
+      source: FlagSource.SERVER,
+    });
+    const onNavigate = vi.fn();
+
+    const {unmount} = render(
+      <CareerLaunchFlagsmithProvider
+        environmentId="dev-env-client-key"
+        flagsmithClient={firstClient}
+      >
+        <HeroHeadline />
+        <HeroCta onClick={onNavigate} />
+      </CareerLaunchFlagsmithProvider>,
+    );
+
+    act(() => {
+      firstClient.setMockResponse(
+        {
+          [HEADLINE_FLAG_KEY]: {
+            enabled: true,
+            value: 'treatment',
+            variant: 'treatment',
+            experiment: {
+              id: 308028,
+              name: 'CareerLaunch Headline Experiment',
+              inExperiment: true,
+            },
+          },
+        },
+        {
+          error: null,
+          isFetching: false,
+          isLoading: false,
+          source: FlagSource.SERVER,
+        },
+      );
+    });
+
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'Launch Your Career with the Right Internship',
+      }),
+    ).toBeInTheDocument();
+
+    const firstVisitorId = window.localStorage.getItem(VISITOR_ID_STORAGE_KEY);
+    expect(isValidUuid(firstVisitorId)).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', {name: 'Explore Internships'}));
+    await waitFor(() => {
+      expect(firstClient.trackEvent).toHaveBeenCalledTimes(1);
+    });
+
+    unmount();
+
+    // Simulate reload with a fresh Flagsmith client and mounted provider
+    const secondClient = createMockFlagsmithClient({
+      error: null,
+      isFetching: false,
+      isLoading: false,
+      source: FlagSource.SERVER,
+    });
+
+    render(
+      <CareerLaunchFlagsmithProvider
+        environmentId="dev-env-client-key"
+        flagsmithClient={secondClient}
+      >
+        <HeroCta onClick={onNavigate} />
+      </CareerLaunchFlagsmithProvider>,
+    );
+
+    expect(secondClient.getCapturedInitConfig()?.identity).toBe(firstVisitorId);
+
+    fireEvent.click(screen.getByRole('button', {name: 'Explore Internships'}));
+    await waitFor(() => {
+      expect(onNavigate).toHaveBeenCalledTimes(2);
+    });
+    expect(secondClient.trackEvent).not.toHaveBeenCalled();
+  });
 });

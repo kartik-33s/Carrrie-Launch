@@ -11,6 +11,7 @@ import {
   fetchAdminOverview,
   fetchAdminRegistrations,
 } from '../services/adminService';
+import {resolveApiBaseUrl} from '../services/apiClient';
 import {
   fetchInternshipById,
   fetchInternships,
@@ -377,5 +378,20 @@ describe('Frontend-Backend API Integration', () => {
     expect(
       await screen.findByText('No student registrations have been submitted yet.'),
     ).toBeInTheDocument();
+  });
+
+  it('uses same-origin /api proxy when accessed from a non-loopback preview host', () => {
+    expect(
+      resolveApiBaseUrl(
+        'http://localhost:8001',
+        'ais-dev-b4rcxzrtvbmz24g6hyjb5l-579869374369.asia-southeast1.run.app',
+      ),
+    ).toBe('');
+    expect(resolveApiBaseUrl('http://localhost:8001', '127.0.0.1')).toBe(
+      'http://localhost:8001',
+    );
+    expect(resolveApiBaseUrl('https://api.careerlaunch.example', 'app.example.com')).toBe(
+      'https://api.careerlaunch.example',
+    );
   });
 });

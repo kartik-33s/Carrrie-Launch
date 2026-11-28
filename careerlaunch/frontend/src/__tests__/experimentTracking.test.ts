@@ -1,6 +1,9 @@
 import type {IFlagsmith} from '@flagsmith/flagsmith/types';
-import {describe, expect, it, vi} from 'vitest';
-import {createExperimentTracker} from '../services/experimentTracking';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {
+  SENT_EVENTS_STORAGE_KEY,
+  createExperimentTracker,
+} from '../services/experimentTracking';
 import {
   EVENT_CTA_CLICKED,
   EVENT_SIGNUP_COMPLETED,
@@ -23,6 +26,10 @@ function createMockTrackerClient(overrides?: Partial<IFlagsmith<ExperimentFlagMa
 describe('experimentTracking', () => {
   const visitorUuid = '550e8400-e29b-41d4-a716-446655440000';
 
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   it('records cta_clicked once with anonymous UUID identity and flushes buffered events', async () => {
     const client = createMockTrackerClient();
     const tracker = createExperimentTracker(client, visitorUuid);
@@ -39,21 +46,53 @@ describe('experimentTracking', () => {
     expect(client.flushEvents).toHaveBeenCalledTimes(1);
   });
 
-  it('records signup_completed once per confirmed registration using the same anonymous UUID', async () => {
+  it('persists cta_clicked deduplication across simulated page reloads for the same visitor UUID', async () => {
+    const firstClient = createMockTrackerClient();
+    const firstSessionTracker = createExperimentTracker(firstClient, visitorUuid);
+    expect(await firstSessionTracker.trackCtaClicked()).toBe(true);
+
+    // Simulate reload: brand-new Flagsmith client and tracker instance reading same localStorage
+    const reloadedClient = createMockTrackerClient();
+    const reloadedTracker = createExperimentTracker(reloadedClient, visitorUuid);
+    expect(await reloadedTracker.trackCtaClicked()).toBe(false);
+    expect(reloadedClient.trackEvent).not.toHaveBeenCalled();
+
+    const stored = JSON.parse(
+      window.localStorage.getItem(SENT_EVENTS_STORAGE_KEY) ?? '[]',
+    );
+    expect(stored).toContain(`${visitorUuid}:${EVENT_CTA_CLICKED}`);
+  });
+
+  it('records signup_completed once per confirmed registration using the same anonymous UUID and allows distinct registrations', async () => {
     const client = createMockTrackerClient();
     const tracker = createExperimentTracker(client, visitorUuid);
 
     const first = await tracker.trackSignupCompleted(42);
     const duplicate = await tracker.trackSignupCompleted(42);
 
+    // Simulate reload: same registration stays blocked, different registration succeeds
+    const reloadedClient = createMockTrackerClient();
+    const reloadedTracker = createExperimentTracker(reloadedClient, visitorUuid);
+    const duplicateAfterReload = await reloadedTracker.trackSignupCompleted(42);
+    const differentRegistration = await reloadedTracker.trackSignupCompleted(43);
+
     expect(first).toBe(true);
     expect(duplicate).toBe(false);
+    expect(duplicateAfterReload).toBe(false);
+    expect(differentRegistration).toBe(true);
+
     expect(client.trackEvent).toHaveBeenCalledTimes(1);
     expect(client.trackEvent).toHaveBeenCalledWith(EVENT_SIGNUP_COMPLETED, {
       identifier: visitorUuid,
       metadata: {registration_id: '42'},
     });
+    expect(reloadedClient.trackEvent).toHaveBeenCalledTimes(1);
+    expect(reloadedClient.trackEvent).toHaveBeenCalledWith(EVENT_SIGNUP_COMPLETED, {
+      identifier: visitorUuid,
+      metadata: {registration_id: '43'},
+    });
     expect(client.flushEvents).toHaveBeenCalledTimes(1);
+    expect(reloadedClient.flushEvents).toHaveBeenCalledTimes(1);
   });
 
   it('refuses to track events if identity is an email instead of a valid UUID', async () => {
@@ -85,7 +124,7 @@ describe('experimentTracking', () => {
     });
   });
 
-  it('handles trackEvent and flushEvents errors gracefully without throwing', async () => {
+  it('handles trackEvent and flushEvents errors gracefully without persisting failed deduplication', async () => {
     const onError = vi.fn();
     const client = createMockTrackerClient({
       trackEvent: vi.fn(() => {
@@ -102,6 +141,7 @@ describe('experimentTracking', () => {
 
     expect(result).toBe(false);
     expect(onError).toHaveBeenCalledTimes(2);
+    expect(window.localStorage.getItem(SENT_EVENTS_STORAGE_KEY)).toBe('[]');
   });
 });
 

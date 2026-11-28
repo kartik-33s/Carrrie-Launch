@@ -186,6 +186,7 @@ describe('Flagsmith Segments (internal_qa)', () => {
     });
 
     cleanup();
+    window.localStorage.clear();
 
     render(
       <CareerLaunchFlagsmithProvider

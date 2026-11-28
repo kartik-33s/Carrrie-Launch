@@ -1,0 +1,10 @@
+[
+  "tests/test_api.py::test_admin_overview_and_registrations_endpoints",
+  "tests/test_api.py::test_create_registration_saves_internship_fk_and_prevents_duplicates",
+  "tests/test_api.py::test_create_registration_validates_internship_fk_and_general_profile",
+  "tests/test_api.py::test_experiment_analytics_unconfigured_returns_safe_unavailable",
+  "tests/test_api.py::test_get_internship_by_id_and_not_found",
+  "tests/test_api.py::test_health_endpoint",
+  "tests/test_api.py::test_list_internships_filters_and_excludes_inactive_by_default",
+  "tests/test_api.py::test_settings_parses_comma_separated_cors_and_blank_experiment_id"
+]

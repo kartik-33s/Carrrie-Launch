@@ -274,3 +274,23 @@ def test_experiment_analytics_unconfigured_returns_safe_unavailable(client: Test
     assert data["status"] == "unconfigured"
     assert data["is_statistically_significant"] is False
     assert data["winning_variant"] is None
+
+
+def test_settings_parses_comma_separated_cors_and_blank_experiment_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import Settings
+
+    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173, http://127.0.0.1:5173")
+    monkeypatch.setenv("FLAGSMITH_EXPERIMENT_ID", "")
+
+    settings = Settings(_env_file=None)
+    assert settings.cors_origins == ["http://localhost:5173", "http://127.0.0.1:5173"]
+    assert settings.flagsmith_experiment_id is None
+
+    monkeypatch.setenv("CORS_ORIGINS", '["http://localhost:3000"]')
+    monkeypatch.setenv("FLAGSMITH_EXPERIMENT_ID", "42")
+
+    json_settings = Settings(_env_file=None)
+    assert json_settings.cors_origins == ["http://localhost:3000"]
+    assert json_settings.flagsmith_experiment_id == 42

@@ -1,5 +1,6 @@
 export const HEADLINE_FLAG_KEY = 'internship_headline' as const;
 export const DEFAULT_HEADLINE = 'Find Your Next Internship' as const;
+export const TREATMENT_HEADLINE = 'Launch Your Career with the Right Internship' as const;
 
 export const EVENT_CTA_CLICKED = 'cta_clicked' as const;
 export const EVENT_SIGNUP_COMPLETED = 'signup_completed' as const;

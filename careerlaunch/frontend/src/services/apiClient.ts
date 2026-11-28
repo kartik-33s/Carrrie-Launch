@@ -1,5 +1,30 @@
-export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '') || 'http://localhost:8000';
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export function resolveApiBaseUrl(
+  configuredUrl: string | undefined = import.meta.env.VITE_API_BASE_URL,
+  pageHostname: string | undefined = typeof window !== 'undefined'
+    ? window.location.hostname
+    : undefined,
+): string {
+  const configured = configuredUrl?.trim().replace(/\/+$/, '') || 'http://localhost:8001';
+  if (!pageHostname) {
+    return configured;
+  }
+
+  const normalizedPageHost = pageHostname.trim().toLowerCase();
+  try {
+    const targetHost = new URL(configured).hostname.toLowerCase();
+    if (LOOPBACK_HOSTS.has(targetHost) && !LOOPBACK_HOSTS.has(normalizedPageHost)) {
+      return '';
+    }
+  } catch {
+    // Keep non-URL relative/custom prefixes as-is
+  }
+
+  return configured;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export class ApiError extends Error {
   status: number;
