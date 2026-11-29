@@ -1,0 +1,14 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 110
+
+[tool.ruff.lint]
+# Enforce pycodestyle errors/warnings, pyflakes, and flake8-bugbear
+# E402 ignored for CLI scripts adjusting sys.path before imports
+# B008 ignored for FastAPI Depends(...) / Query(...) defaults
+# E501 ignored to avoid churn on existing long descriptive strings
+select = ["E", "F", "W", "B"]
+ignore = ["E402", "E501", "B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

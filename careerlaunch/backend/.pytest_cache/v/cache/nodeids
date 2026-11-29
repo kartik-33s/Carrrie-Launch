@@ -1,10 +1,27 @@
 [
+  "tests/test_api.py::test_admin_authentication_and_endpoints",
   "tests/test_api.py::test_admin_overview_and_registrations_endpoints",
+  "tests/test_api.py::test_admin_registrations_pagination_and_auth_enforcement",
+  "tests/test_api.py::test_api_docs_enabled_in_development_and_disabled_in_production",
+  "tests/test_api.py::test_app_env_and_production_cors_validation",
+  "tests/test_api.py::test_cloud_sql_runtime_and_admin_database_urls",
   "tests/test_api.py::test_create_registration_saves_internship_fk_and_prevents_duplicates",
   "tests/test_api.py::test_create_registration_validates_internship_fk_and_general_profile",
   "tests/test_api.py::test_experiment_analytics_unconfigured_returns_safe_unavailable",
+  "tests/test_api.py::test_flagsmith_cloud_experiment_analytics_parsing",
+  "tests/test_api.py::test_format_auth_header_supports_organisation_and_personal_tokens",
+  "tests/test_api.py::test_get_client_ip_trusted_proxy_anti_spoofing",
   "tests/test_api.py::test_get_internship_by_id_and_not_found",
   "tests/test_api.py::test_health_endpoint",
+  "tests/test_api.py::test_health_liveness_and_readiness_success_and_failure",
   "tests/test_api.py::test_list_internships_filters_and_excludes_inactive_by_default",
-  "tests/test_api.py::test_settings_parses_comma_separated_cors_and_blank_experiment_id"
+  "tests/test_api.py::test_operational_error_returns_503_without_leaking_details",
+  "tests/test_api.py::test_rate_limiting_login_throttling_and_proxy_anti_spoofing",
+  "tests/test_api.py::test_settings_parses_comma_separated_cors_and_blank_experiment_id",
+  "tests/test_container_infra.py::test_docker_compose_production_security_and_structure",
+  "tests/test_container_infra.py::test_dockerfiles_and_nginx_security_invariants",
+  "tests/test_container_infra.py::test_jenkinsfile_declarative_structure_and_security",
+  "tests/test_container_infra.py::test_safe_migration_acquires_and_releases_postgres_advisory_lock",
+  "tests/test_container_infra.py::test_safe_migration_releases_advisory_lock_on_upgrade_failure",
+  "tests/test_container_infra.py::test_wait_for_database_retries_until_ready"
 ]

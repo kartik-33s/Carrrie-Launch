@@ -1,7 +1,9 @@
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_optional_admin
 from app.db.session import get_db
+from app.models.admin import AdminUser
 from app.schemas.internship import InternshipListResponse, InternshipResponse
 from app.services import internship_service
 
@@ -20,9 +22,17 @@ def get_internships(
     location: str | None = Query(default=None, max_length=120, description="Filter by location"),
     category: str | None = Query(default=None, max_length=100, description="Filter by category"),
     internship_type: str | None = Query(default=None, max_length=50, description="Filter by internship type (Remote, Hybrid, On-site)"),
-    include_inactive: bool = Query(default=False, description="Include inactive internship listings"),
+    include_inactive: bool = Query(default=False, description="Include inactive internship listings (admin only)"),
     db: Session = Depends(get_db),
+    admin: AdminUser | None = Depends(get_optional_admin),
 ) -> InternshipListResponse:
+    if include_inactive and not admin:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Admin authentication required to view inactive listings.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     items = internship_service.list_internships(
         db,
         search=search,

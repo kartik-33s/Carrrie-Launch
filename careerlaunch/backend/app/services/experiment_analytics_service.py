@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timezone
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -19,6 +20,15 @@ PRIMARY_EVENT_NAME = "cta_clicked"
 SECONDARY_EVENT_NAME = "signup_completed"
 ALLOWED_FLAGSMITH_HOSTS = {"api.flagsmith.com"}
 
+_analytics_cache: tuple[float, FlagsmithExperimentAnalyticsResponse] | None = None
+ANALYTICS_CACHE_TTL_SECONDS = 60.0
+
+
+def clear_analytics_cache() -> None:
+    """Clear the in-memory analytics cache (used for testing or forced resets)."""
+    global _analytics_cache
+    _analytics_cache = None
+
 
 def _validate_flagsmith_base_url(base_url: str) -> str:
     parsed = urlparse(base_url.strip().rstrip("/"))
@@ -30,6 +40,23 @@ def _validate_flagsmith_base_url(base_url: str) -> str:
     return f"{parsed.scheme}://{parsed.netloc}{parsed.path}".rstrip("/")
 
 
+def format_auth_header(token: str) -> str:
+    """Format HTTP Authorization header for Flagsmith Management API.
+
+    Organisation API Keys (typically starting with 'ser.') require 'Api-Key <token>'.
+    Personal API tokens require 'Token <token>'.
+    Preserves existing 'Api-Key ' or 'Token ' prefixes.
+    """
+    cleaned = token.strip()
+    if not cleaned:
+        return ""
+    if cleaned.startswith(("Api-Key ", "Token ")):
+        return cleaned
+    if cleaned.startswith("ser."):
+        return f"Api-Key {cleaned}"
+    return f"Token {cleaned}"
+
+
 def _flagsmith_request(
     *,
     base_url: str,
@@ -39,7 +66,7 @@ def _flagsmith_request(
 ) -> Any:
     url = f"{base_url}{path}"
     headers = {
-        "Authorization": f"Token {token}" if not token.startswith(("Token ", "Api-Key ")) else token,
+        "Authorization": format_auth_header(token),
         "Accept": "application/json",
         "Content-Type": "application/json",
     }
@@ -63,6 +90,163 @@ def _coerce_optional_float(value: Any) -> float | None:
     if isinstance(value, (int, float)):
         return float(value)
     return None
+
+
+def _extract_cloud_metrics(
+    payload_data: dict[str, Any],
+    experiment_def: dict[str, Any] | None = None,
+) -> tuple[VariantExperimentMetrics | None, VariantExperimentMetrics | None, bool, str | None]:
+    """Extract metrics from Flagsmith Cloud Bayesian Experimentation results payload.
+
+    Structure:
+      payload_data: {"metrics": [...], "exposures_timeseries": {"points": [...]}, ...}
+    """
+    inner = payload_data.get("payload") if isinstance(payload_data.get("payload"), dict) else payload_data
+    metrics_list = inner.get("metrics")
+    if not isinstance(metrics_list, list) or len(metrics_list) == 0:
+        return None, None, False, None
+
+    # Map metric IDs to names from experiment definition
+    metric_names: dict[int | str, str] = {}
+    if experiment_def and isinstance(experiment_def.get("metrics"), list):
+        for m in experiment_def["metrics"]:
+            if isinstance(m, dict):
+                m_id = m.get("metric") or m.get("id")
+                if m_id is not None:
+                    metric_names[m_id] = str(m.get("metric_name") or "").lower()
+
+    # Exposures from timeseries or metrics
+    timeseries_exposures: dict[str, int] = {"control": 0, "treatment": 0}
+    exp_ts = inner.get("exposures_timeseries")
+    if isinstance(exp_ts, dict) and isinstance(exp_ts.get("points"), list):
+        for pt in exp_ts["points"]:
+            if isinstance(pt, dict) and isinstance(pt.get("new_identities"), dict):
+                for k, v in pt["new_identities"].items():
+                    k_norm = str(k).strip().lower()
+                    if k_norm in timeseries_exposures:
+                        timeseries_exposures[k_norm] += _coerce_non_negative_int(v)
+
+    variant_exposures: dict[str, int] = {
+        "control": timeseries_exposures["control"],
+        "treatment": timeseries_exposures["treatment"],
+    }
+    cta_clicks: dict[str, int] = {"control": 0, "treatment": 0}
+    completed_regs: dict[str, int] = {"control": 0, "treatment": 0}
+    chance_to_win: dict[str, float | None] = {"control": None, "treatment": None}
+    is_sig_by_variant: dict[str, bool | None] = {"control": None, "treatment": None}
+
+    for idx, metric_item in enumerate(metrics_list):
+        if not isinstance(metric_item, dict):
+            continue
+        m_id = metric_item.get("metric_id")
+        m_name = (
+            metric_names.get(m_id)
+            or str(metric_item.get("name") or metric_item.get("metric_name") or "")
+        ).strip().lower()
+
+        is_signup = (
+            "signup" in m_name
+            or "register" in m_name
+            or m_name == SECONDARY_EVENT_NAME
+        )
+        is_cta = (
+            "cta" in m_name
+            or "click" in m_name
+            or m_name == PRIMARY_EVENT_NAME
+            or (not is_signup and idx == 0)
+        )
+
+        variants_map = metric_item.get("variants")
+        if isinstance(variants_map, dict):
+            for v_key in ("control", "treatment"):
+                v_data = variants_map.get(v_key)
+                if isinstance(v_data, dict):
+                    v_n = _coerce_non_negative_int(v_data.get("n"))
+                    if v_n > variant_exposures[v_key]:
+                        variant_exposures[v_key] = v_n
+
+                    v_conversions = _coerce_non_negative_int(
+                        v_data.get("sum")
+                        or v_data.get("conversions")
+                        or v_data.get("count")
+                        or 0
+                    )
+                    if is_signup:
+                        completed_regs[v_key] = max(completed_regs[v_key], v_conversions)
+                    elif is_cta:
+                        cta_clicks[v_key] = max(cta_clicks[v_key], v_conversions)
+
+        inference = metric_item.get("inference")
+        if isinstance(inference, dict):
+            for v_key in ("control", "treatment"):
+                inf_val = inference.get(v_key)
+                if isinstance(inf_val, dict):
+                    c_win = _coerce_optional_float(
+                        inf_val.get("chance_to_win") or inf_val.get("win_probability")
+                    )
+                    if c_win is not None:
+                        chance_to_win[v_key] = c_win
+                    v_sig = inf_val.get("is_statistically_significant") or inf_val.get("is_significant")
+                    if isinstance(v_sig, bool):
+                        is_sig_by_variant[v_key] = v_sig
+
+    control_metrics = VariantExperimentMetrics(
+        variant="control",
+        label="Control",
+        exposed_visitors=variant_exposures["control"],
+        cta_clicks=cta_clicks["control"],
+        completed_registrations=completed_regs["control"],
+        p_value=None,
+        chance_to_win=chance_to_win["control"],
+        is_statistically_significant=is_sig_by_variant["control"],
+    )
+
+    treatment_metrics = VariantExperimentMetrics(
+        variant="treatment",
+        label="Treatment",
+        exposed_visitors=variant_exposures["treatment"],
+        cta_clicks=cta_clicks["treatment"],
+        completed_registrations=completed_regs["treatment"],
+        p_value=None,
+        chance_to_win=chance_to_win["treatment"],
+        is_statistically_significant=is_sig_by_variant["treatment"],
+    )
+
+    has_real_stats = any(
+        [
+            control_metrics.chance_to_win is not None,
+            treatment_metrics.chance_to_win is not None,
+            control_metrics.is_statistically_significant is not None,
+            treatment_metrics.is_statistically_significant is not None,
+            isinstance(payload_data.get("is_statistically_significant"), bool),
+        ]
+    )
+
+    is_significant = False
+    if isinstance(payload_data.get("is_statistically_significant"), bool):
+        is_significant = bool(payload_data["is_statistically_significant"])
+    elif treatment_metrics.is_statistically_significant is True:
+        is_significant = True
+    elif (
+        (treatment_metrics.chance_to_win or 0) >= 0.95
+        and control_metrics.exposed_visitors > 0
+        and treatment_metrics.exposed_visitors > 0
+    ):
+        is_significant = True
+
+    winner: str | None = None
+    winner_raw = str(
+        payload_data.get("winning_variant")
+        or (experiment_def.get("rollout_variant") if experiment_def else None)
+        or ""
+    ).strip().lower()
+    if is_significant:
+        if winner_raw in {"control", "treatment"}:
+            winner = winner_raw
+        elif (treatment_metrics.chance_to_win or 0) >= 0.95:
+            winner = "treatment"
+
+    return control_metrics, treatment_metrics, has_real_stats, winner
 
 
 def _extract_variant_metrics(
@@ -147,6 +331,12 @@ def get_flagsmith_experiment_analytics(
     *,
     refresh: bool = False,
 ) -> FlagsmithExperimentAnalyticsResponse:
+    global _analytics_cache
+    if not refresh and _analytics_cache is not None:
+        cached_time, cached_response = _analytics_cache
+        if (time.monotonic() - cached_time) < ANALYTICS_CACHE_TTL_SECONDS:
+            return cached_response
+
     now = datetime.now(timezone.utc)
     token = settings.flagsmith_api_token.strip()
     env_key = settings.flagsmith_environment_key.strip()
@@ -173,6 +363,7 @@ def get_flagsmith_experiment_analytics(
         experiment_name = DEFAULT_EXPERIMENT_NAME
         feature_name = DEFAULT_FEATURE_NAME
 
+        matched_experiment: dict[str, Any] | None = None
         if experiment_id is None:
             experiments_payload = _flagsmith_request(
                 base_url=base_url,
@@ -186,7 +377,6 @@ def get_flagsmith_experiment_analytics(
                 if isinstance(experiments_payload, list)
                 else []
             )
-            matched_experiment = None
             for exp in candidates:
                 if not isinstance(exp, dict):
                     continue
@@ -280,29 +470,48 @@ def get_flagsmith_experiment_analytics(
             last_refreshed_at=now,
         )
 
-    raw_variants = results_payload.get("variants") or results_payload.get("results") or []
-    if not isinstance(raw_variants, list) or len(raw_variants) == 0:
-        return FlagsmithExperimentAnalyticsResponse(
-            source="unavailable",
-            experiment_name=experiment_name,
-            feature_name=feature_name,
-            status="no_data",
-            statistical_significance_available=False,
-            is_statistically_significant=False,
-            winning_variant=None,
-            statistical_note="Flagsmith Experimentation returned zero variant result rows.",
-            last_refreshed_at=now,
+    # Unwrap results container if nested under top-level 'results' dict
+    results_dict: dict[str, Any] = (
+        results_payload.get("results")
+        if isinstance(results_payload.get("results"), dict)
+        else results_payload
+    )
+
+    control_metrics: VariantExperimentMetrics | None = None
+    treatment_metrics: VariantExperimentMetrics | None = None
+    has_real_stats = False
+    winning_variant: str | None = None
+
+    # 1. Official Flagsmith Cloud Experimentation results structure (payload.metrics)
+    if isinstance(results_dict.get("payload"), dict) or isinstance(results_dict.get("metrics"), list):
+        control_metrics, treatment_metrics, has_real_stats, winning_variant = _extract_cloud_metrics(
+            results_dict, matched_experiment
         )
 
-    control_metrics = _extract_variant_metrics("control", raw_variants)
-    treatment_metrics = _extract_variant_metrics("treatment", raw_variants)
+    # 2. Fallback for flat variant list structure
+    if control_metrics is None or treatment_metrics is None:
+        raw_variants = results_dict.get("variants") or results_dict.get("results") or []
+        if isinstance(raw_variants, list) and len(raw_variants) > 0:
+            control_metrics = _extract_variant_metrics("control", raw_variants)
+            treatment_metrics = _extract_variant_metrics("treatment", raw_variants)
+            sig_flag = results_dict.get("is_statistically_significant")
+            winner_raw = str(results_dict.get("winning_variant") or "").strip().lower()
+            has_real_stats = any(
+                [
+                    isinstance(sig_flag, bool),
+                    control_metrics is not None and (control_metrics.p_value is not None or control_metrics.chance_to_win is not None),
+                    treatment_metrics is not None and (treatment_metrics.p_value is not None or treatment_metrics.chance_to_win is not None),
+                ]
+            )
+            is_significant = bool(sig_flag) if isinstance(sig_flag, bool) else False
+            winning_variant = winner_raw if is_significant and winner_raw in {"control", "treatment"} else None
 
     total_exposed = (
         (control_metrics.exposed_visitors if control_metrics else 0)
         + (treatment_metrics.exposed_visitors if treatment_metrics else 0)
     )
     if total_exposed == 0:
-        return FlagsmithExperimentAnalyticsResponse(
+        response = FlagsmithExperimentAnalyticsResponse(
             source="unavailable",
             experiment_name=experiment_name,
             feature_name=feature_name,
@@ -313,26 +522,12 @@ def get_flagsmith_experiment_analytics(
             statistical_note="No exposed visitors have been aggregated by Flagsmith yet.",
             last_refreshed_at=now,
         )
+        _analytics_cache = (time.monotonic(), response)
+        return response
 
-    # Only report statistical significance / winning variant when Flagsmith provides real statistical output.
-    sig_flag = results_payload.get("is_statistically_significant")
-    winner_raw = str(results_payload.get("winning_variant") or "").strip().lower()
-    has_real_stats = any(
-        [
-            isinstance(sig_flag, bool),
-            control_metrics is not None and (control_metrics.p_value is not None or control_metrics.chance_to_win is not None),
-            treatment_metrics is not None and (treatment_metrics.p_value is not None or treatment_metrics.chance_to_win is not None),
-        ]
-    )
+    is_significant = winning_variant is not None
 
-    is_significant = bool(sig_flag) if isinstance(sig_flag, bool) else False
-    winning_variant: str | None = (
-        winner_raw
-        if is_significant and winner_raw in {"control", "treatment"}
-        else None
-    )
-
-    return FlagsmithExperimentAnalyticsResponse(
+    response = FlagsmithExperimentAnalyticsResponse(
         source="flagsmith_cloud",
         experiment_name=experiment_name,
         feature_name=feature_name,
@@ -345,9 +540,11 @@ def get_flagsmith_experiment_analytics(
         statistical_note=(
             "Statistical significance confirmed by Flagsmith Experimentation engine."
             if is_significant and winning_variant
-            else "Flagsmith data loaded; statistical significance has not been reached yet."
+            else "Flagsmith Cloud Experimentation results loaded; statistical significance has not been reached yet."
             if has_real_stats
-            else "Flagsmith counts loaded without statistical test output; no significance is claimed."
+            else "Flagsmith Cloud Experimentation counts loaded; awaiting statistical significance threshold."
         ),
         last_refreshed_at=now,
     )
+    _analytics_cache = (time.monotonic(), response)
+    return response

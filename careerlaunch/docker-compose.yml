@@ -1,0 +1,139 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-careerlaunch}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in environment or .env.docker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment or .env.docker}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - careerlaunch_data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "no"
+      - --save
+      - ""
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+    networks:
+      - careerlaunch_data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "8001"
+    environment:
+      APP_NAME: ${APP_NAME:-CareerLaunch API}
+      APP_ENV: ${APP_ENV:-production}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      API_HOST: 0.0.0.0
+      API_PORT: 8001
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
+      GRACEFUL_SHUTDOWN_TIMEOUT: ${GRACEFUL_SHUTDOWN_TIMEOUT:-30}
+      RUN_MIGRATIONS_ON_STARTUP: ${RUN_MIGRATIONS_ON_STARTUP:-true}
+      SEED_INTERNSHIPS_ON_STARTUP: ${SEED_INTERNSHIPS_ON_STARTUP:-false}
+      MIGRATION_DB_WAIT_SECONDS: ${MIGRATION_DB_WAIT_SECONDS:-60}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be explicitly set for production}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-careerlaunch}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      SQL_ECHO: "false"
+      FLAGSMITH_API_BASE_URL: ${FLAGSMITH_API_BASE_URL:-https://api.flagsmith.com/api/v1}
+      FLAGSMITH_API_TOKEN: ${FLAGSMITH_API_TOKEN:-}
+      FLAGSMITH_ENVIRONMENT_KEY: ${FLAGSMITH_ENVIRONMENT_KEY:-}
+      FLAGSMITH_EXPERIMENT_ID: ${FLAGSMITH_EXPERIMENT_ID:-}
+      ADMIN_SESSION_COOKIE_NAME: ${ADMIN_SESSION_COOKIE_NAME:-careerlaunch_admin_session}
+      ADMIN_SESSION_EXPIRE_HOURS: ${ADMIN_SESSION_EXPIRE_HOURS:-12}
+      ADMIN_SESSION_COOKIE_SECURE: ${ADMIN_SESSION_COOKIE_SECURE:-true}
+      ADMIN_SESSION_COOKIE_SAMESITE: ${ADMIN_SESSION_COOKIE_SAMESITE:-lax}
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-admin}
+      INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@careerlaunch.com}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      RATE_LIMIT_REGISTRATIONS: ${RATE_LIMIT_REGISTRATIONS:-20}
+      RATE_LIMIT_LOGIN: ${RATE_LIMIT_LOGIN:-10}
+      RATE_LIMIT_ANALYTICS: ${RATE_LIMIT_ANALYTICS:-60}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
+      RATE_LIMIT_STORAGE_URL: ${RATE_LIMIT_STORAGE_URL:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+    networks:
+      - careerlaunch_data
+      - careerlaunch_app
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/api/health/readiness', timeout=3).status == 200 else 1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 25s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /
+        VITE_FLAGSMITH_ENVIRONMENT_ID: ${VITE_FLAGSMITH_ENVIRONMENT_ID:-}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    environment:
+      BACKEND_ORIGIN: http://backend:8001
+      NGINX_RESOLVER: 127.0.0.11
+    networks:
+      - careerlaunch_app
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/nginx-health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  postgres_data:
+
+networks:
+  # Isolated internal data-tier network for PostgreSQL and optional Redis (no external internet routing)
+  careerlaunch_data:
+    driver: bridge
+    internal: true
+  # Application network connecting Nginx frontend, FastAPI backend, and external Flagsmith Cloud API
+  careerlaunch_app:
+    driver: bridge

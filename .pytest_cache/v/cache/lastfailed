@@ -1,0 +1,3 @@
+{
+  "careerlaunch/backend/tests/test_api.py::test_admin_overview_and_registrations_endpoints": true
+}

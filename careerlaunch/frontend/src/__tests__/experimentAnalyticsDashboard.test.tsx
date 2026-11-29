@@ -266,4 +266,23 @@ describe('ExperimentAnalyticsPage UI & Data Source Integration', () => {
       screen.getByText(/None declared \(insufficient statistical evidence\)/i),
     ).toBeInTheDocument();
   });
+
+  it('renders administrator authentication required screen when backend returns 401', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({detail: 'Admin authentication required.'}),
+        {status: 401, statusText: 'Unauthorized', headers: {'Content-Type': 'application/json'}},
+      ),
+    );
+
+    const onNavigate = vi.fn();
+    render(<ExperimentAnalyticsPage onNavigate={onNavigate} />);
+
+    expect(
+      await screen.findByRole('heading', {name: 'Administrator Access Required'}),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {name: 'Sign In as Administrator'}));
+    expect(onNavigate).toHaveBeenCalledWith({name: 'admin-login'});
+  });
 });

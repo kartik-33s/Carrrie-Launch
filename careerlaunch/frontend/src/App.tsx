@@ -1,17 +1,26 @@
-import {useCallback, useEffect, useState} from 'react';
+import {Suspense, lazy, useCallback, useEffect, useState} from 'react';
 import {
   CareerLaunchFlagsmithProvider,
   useExperimentTracker,
 } from './components/experimentation/CareerLaunchFlagsmithProvider';
 import {Footer} from './components/layout/Footer';
 import {Navbar} from './components/layout/Navbar';
-import {AdminDashboardPage} from './pages/AdminDashboardPage';
-import {ExperimentAnalyticsPage} from './pages/ExperimentAnalyticsPage';
 import {HomePage} from './pages/HomePage';
 import {InternshipDetailsPage} from './pages/InternshipDetailsPage';
 import {InternshipsPage} from './pages/InternshipsPage';
 import {RegistrationSuccessPage} from './pages/RegistrationSuccessPage';
 import {StudentRegistrationPage} from './pages/StudentRegistrationPage';
+
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({default: m.AdminDashboardPage})),
+);
+const AdminLoginPage = lazy(() =>
+  import('./pages/AdminLoginPage').then((m) => ({default: m.AdminLoginPage})),
+);
+const ExperimentAnalyticsPage = lazy(() =>
+  import('./pages/ExperimentAnalyticsPage').then((m) => ({default: m.ExperimentAnalyticsPage})),
+);
+import {adminLogout} from './services/adminService';
 import {ApiError} from './services/apiClient';
 import {fetchInternships} from './services/internshipService';
 import type {Internship} from './types/internship';
@@ -41,6 +50,9 @@ function parseHashToRoute(hash: string): PageRoute {
         : undefined;
     return {name: 'register', internshipId};
   }
+  if (normalized === '/admin/login') {
+    return {name: 'admin-login'};
+  }
   if (normalized === '/admin') {
     return {name: 'admin'};
   }
@@ -66,6 +78,8 @@ function routeToHash(route: PageRoute): string {
       return '#/register/success';
     case 'admin':
       return '#/admin';
+    case 'admin-login':
+      return '#/admin/login';
     case 'analytics':
       return '#/analytics';
   }
@@ -204,6 +218,16 @@ function CareerLaunchAppShell() {
             internships={internships}
             refreshTrigger={registrationVersion}
             onNavigate={navigate}
+            onLogout={() => {
+              void adminLogout().catch(() => {});
+            }}
+          />
+        );
+      case 'admin-login':
+        return (
+          <AdminLoginPage
+            onLoginSuccess={() => navigate({name: 'admin'})}
+            onNavigate={navigate}
           />
         );
       case 'analytics':
@@ -214,7 +238,17 @@ function CareerLaunchAppShell() {
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-900">
       <Navbar currentRoute={route} onNavigate={navigate} />
-      <main className="flex-1">{renderPage()}</main>
+      <main className="flex-1">
+        <Suspense
+          fallback={
+            <div className="flex min-h-[50vh] items-center justify-center p-8">
+              <div className="h-8 w-8 animate-spin rounded-full border-3 border-blue-600 border-t-transparent" />
+            </div>
+          }
+        >
+          {renderPage()}
+        </Suspense>
+      </main>
       <Footer onNavigate={navigate} />
     </div>
   );

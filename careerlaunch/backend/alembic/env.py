@@ -1,4 +1,10 @@
 from logging.config import fileConfig
+from pathlib import Path
+import sys
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 from alembic import context
 from sqlalchemy import create_engine, pool
@@ -17,10 +23,10 @@ target_metadata = Base.metadata
 
 def get_runtime_database_url():
     settings = get_settings()
-    db_url = settings.build_database_url()
+    db_url = settings.build_admin_database_url()
     if not db_url:
         raise RuntimeError(
-            "Database URL is not configured. Set DATABASE_URL or POSTGRES_* environment variables."
+            "Database URL is not configured. Set SQL_* / DATABASE_URL / POSTGRES_* environment variables."
         )
     return db_url
 

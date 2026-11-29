@@ -1,9 +1,10 @@
-import {BarChart3, Info, ShieldAlert} from 'lucide-react';
+import {BarChart3, Info, Lock, ShieldAlert} from 'lucide-react';
 import {useCallback, useEffect, useState} from 'react';
 import {ConversionRateBarChart} from '../components/analytics/ConversionRateBarChart';
 import {ExperimentComparisonTable} from '../components/analytics/ExperimentComparisonTable';
 import {ExperimentKpiCard} from '../components/analytics/ExperimentKpiCard';
 import {ExperimentStatusBar} from '../components/analytics/ExperimentStatusBar';
+import {ApiError} from '../services/apiClient';
 import {fetchExperimentAnalytics} from '../services/experimentAnalyticsService';
 import type {ExperimentAnalyticsSummary} from '../types/experimentAnalytics';
 import type {PageRoute} from '../types/navigation';
@@ -47,6 +48,7 @@ export function ExperimentAnalyticsPage({
   const [summary, setSummary] = useState<ExperimentAnalyticsSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const loadAnalytics = useCallback(
     async (refresh = false, signal?: AbortSignal) => {
@@ -55,14 +57,22 @@ export function ExperimentAnalyticsPage({
       } else {
         setIsLoading(true);
       }
+      setAuthError(null);
 
       try {
         const nextSummary = await loader({refresh, signal});
         if (!signal?.aborted) {
           setSummary(nextSummary);
+          setAuthError(null);
         }
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') {
+          return;
+        }
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          if (!signal?.aborted) {
+            setAuthError(error.detail || 'Admin authentication required.');
+          }
           return;
         }
       } finally {
@@ -84,6 +94,48 @@ export function ExperimentAnalyticsPage({
   const handleRefresh = () => {
     void loadAnalytics(true);
   };
+
+  if (authError) {
+    return (
+      <div className="bg-slate-50/70 py-16">
+        <div className="mx-auto max-w-xl px-6">
+          <section
+            aria-labelledby="auth-required-heading"
+            className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm"
+          >
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+              <Lock className="h-7 w-7" aria-hidden="true" />
+            </div>
+            <h1
+              id="auth-required-heading"
+              className="mt-5 font-display text-2xl font-bold tracking-tight text-slate-900"
+            >
+              Administrator Access Required
+            </h1>
+            <p className="mx-auto mt-2.5 max-w-md text-sm leading-relaxed text-slate-600">
+              Experiment analytics contains live production funnel metrics and is restricted to administrators. Please sign in to access this dashboard.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => onNavigate({name: 'admin-login'})}
+                className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 cursor-pointer"
+              >
+                Sign In as Administrator
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate({name: 'home'})}
+                className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
+              >
+                Return to Home
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   if (isLoading && !summary) {
     return (

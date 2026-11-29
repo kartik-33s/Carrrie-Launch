@@ -24,3 +24,11 @@ class AdminRegistrationItem(BaseModel):
     company_name: str | None
     experiment_identity: str | None
     created_at: datetime
+
+
+class AdminRegistrationsPaginatedResponse(BaseModel):
+    items: list[AdminRegistrationItem]
+    total_count: int
+    total_pages: int
+    has_next: bool
+    current_page: int

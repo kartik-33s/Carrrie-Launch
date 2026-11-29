@@ -1,5 +1,6 @@
 from collections.abc import Generator
 from functools import lru_cache
+from typing import Any
 
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -19,12 +20,19 @@ def get_engine() -> Engine | None:
     if not db_url:
         return None
 
+    connect_args: dict[str, Any] = {}
+    url_str = str(db_url).lower()
+    if "postgresql" in url_str:
+        connect_args["connect_timeout"] = 10
+
     return create_engine(
         db_url,
         echo=settings.sql_echo,
         pool_pre_ping=True,
+        pool_recycle=1800,
         pool_size=5,
         max_overflow=10,
+        connect_args=connect_args,
     )
 
 

@@ -1,0 +1,13 @@
+# Never bake local node_modules, build artifacts, or .env files into frontend image
+node_modules/
+dist/
+build/
+.vite/
+.env
+.env.*
+!.env.example
+.git/
+.gitignore
+Dockerfile
+.dockerignore
+npm-debug.log*

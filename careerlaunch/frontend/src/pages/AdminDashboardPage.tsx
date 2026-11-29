@@ -3,6 +3,7 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   fetchAdminOverview,
   fetchAdminRegistrations,
+  fetchAdminRegistrationsPaginated,
   type BackendAdminOverviewResponse,
 } from '../services/adminService';
 import {ApiError} from '../services/apiClient';
@@ -20,6 +21,7 @@ interface AdminDashboardPageProps {
     signal?: AbortSignal,
   ) => Promise<StudentRegistration[]>;
   onNavigate: (route: PageRoute) => void;
+  onLogout?: () => void;
 }
 
 export function AdminDashboardPage({
@@ -29,6 +31,7 @@ export function AdminDashboardPage({
   overviewLoader = fetchAdminOverview,
   registrationsLoader = fetchAdminRegistrations,
   onNavigate,
+  onLogout,
 }: AdminDashboardPageProps) {
   const isStaticPreviewMode =
     registrations !== undefined &&
@@ -40,8 +43,13 @@ export function AdminDashboardPage({
     null,
   );
   const [liveRegistrations, setLiveRegistrations] = useState<StudentRegistration[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [hasNextPage, setHasNextPage] = useState(false);
   const [isLoading, setIsLoading] = useState(!isStaticPreviewMode);
   const [error, setError] = useState<string | null>(null);
+
+  const usesDefaultRegistrationsLoader = registrationsLoader === fetchAdminRegistrations;
 
   const loadDashboard = useCallback(
     async (signal?: AbortSignal) => {
@@ -52,13 +60,28 @@ export function AdminDashboardPage({
       setError(null);
 
       try {
-        const [overviewData, registrationsData] = await Promise.all([
-          overviewLoader(signal),
-          registrationsLoader(50, signal),
-        ]);
-        if (!signal?.aborted) {
-          setLiveOverview(overviewData);
-          setLiveRegistrations(registrationsData);
+        if (usesDefaultRegistrationsLoader) {
+          const [overviewData, paginatedData] = await Promise.all([
+            overviewLoader(signal),
+            fetchAdminRegistrationsPaginated(currentPage, 50, signal),
+          ]);
+          if (!signal?.aborted) {
+            setLiveOverview(overviewData);
+            setLiveRegistrations(paginatedData.items);
+            setTotalPages(Math.max(1, paginatedData.totalPages));
+            setHasNextPage(paginatedData.hasNext);
+          }
+        } else {
+          const [overviewData, registrationsData] = await Promise.all([
+            overviewLoader(signal),
+            registrationsLoader(50, signal),
+          ]);
+          if (!signal?.aborted) {
+            setLiveOverview(overviewData);
+            setLiveRegistrations(registrationsData);
+            setTotalPages(1);
+            setHasNextPage(false);
+          }
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
@@ -66,6 +89,10 @@ export function AdminDashboardPage({
         }
         if (!signal?.aborted) {
           if (err instanceof ApiError) {
+            if (err.status === 401) {
+              onNavigate({name: 'admin-login'});
+              return;
+            }
             setError(err.detail);
           } else if (err instanceof Error) {
             setError(
@@ -81,7 +108,14 @@ export function AdminDashboardPage({
         }
       }
     },
-    [isStaticPreviewMode, overviewLoader, registrationsLoader],
+    [
+      currentPage,
+      isStaticPreviewMode,
+      onNavigate,
+      overviewLoader,
+      registrationsLoader,
+      usesDefaultRegistrationsLoader,
+    ],
   );
 
   useEffect(() => {
@@ -175,6 +209,18 @@ export function AdminDashboardPage({
             >
               Register Student
             </button>
+            {onLogout ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onLogout();
+                  onNavigate({name: 'admin-login'});
+                }}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Sign Out
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -343,6 +389,31 @@ export function AdminDashboardPage({
                   )}
                 </tbody>
               </table>
+              {totalPages > 1 ? (
+                <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4 text-sm text-slate-600">
+                  <span>
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={currentPage <= 1 || isLoading}
+                      onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!hasNextPage || isLoading}
+                      onClick={() => setCurrentPage((prev) => prev + 1)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           )}
         </section>

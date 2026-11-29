@@ -47,12 +47,14 @@ pnpm-debug.log*
 .env.development.local
 .env.test.local
 .env.production.local
+.env.docker
 backend/.env
 frontend/.env
 frontend/.env.local
 
 # Keep example templates tracked
 !.env.example
+!.env.docker.example
 !backend/.env.example
 !frontend/.env.example
 

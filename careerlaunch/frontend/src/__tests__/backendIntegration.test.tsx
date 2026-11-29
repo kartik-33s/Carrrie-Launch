@@ -287,23 +287,29 @@ describe('Frontend-Backend API Integration', () => {
           );
         }
         return new Response(
-          JSON.stringify([
-            {
-              id: 45,
-              user_id: 19,
-              full_name: 'Diya Rao',
-              email: 'diya.rao@uni.edu',
-              college: 'NIT Surathkal',
-              course: 'B.Tech CS',
-              graduation_year: 2027,
-              skills: ['React', 'TypeScript'],
-              internship_id: 7,
-              internship_title: 'Frontend Engineering Intern',
-              company_name: 'Northstar Cloud',
-              experiment_identity: '11111111-1111-4111-8111-111111111111',
-              created_at: '2026-11-27T10:00:00Z',
-            },
-          ]),
+          JSON.stringify({
+            items: [
+              {
+                id: 45,
+                user_id: 19,
+                full_name: 'Diya Rao',
+                email: 'diya.rao@uni.edu',
+                college: 'NIT Surathkal',
+                course: 'B.Tech CS',
+                graduation_year: 2027,
+                skills: ['React', 'TypeScript'],
+                internship_id: 7,
+                internship_title: 'Frontend Engineering Intern',
+                company_name: 'Northstar Cloud',
+                experiment_identity: '11111111-1111-4111-8111-111111111111',
+                created_at: '2026-11-27T10:00:00Z',
+              },
+            ],
+            total_count: 1,
+            total_pages: 1,
+            has_next: false,
+            current_page: 1,
+          }),
           {status: 200, headers: {'Content-Type': 'application/json'}},
         );
       });
@@ -356,10 +362,19 @@ describe('Frontend-Backend API Integration', () => {
         );
       }
       if (url.includes('/api/admin/registrations')) {
-        return new Response(JSON.stringify([]), {
-          status: 200,
-          headers: {'Content-Type': 'application/json'},
-        });
+        return new Response(
+          JSON.stringify({
+            items: [],
+            total_count: 0,
+            total_pages: 1,
+            has_next: false,
+            current_page: 1,
+          }),
+          {
+            status: 200,
+            headers: {'Content-Type': 'application/json'},
+          },
+        );
       }
       return new Response(JSON.stringify({detail: 'Not found'}), {status: 404});
     });
@@ -380,13 +395,15 @@ describe('Frontend-Backend API Integration', () => {
     ).toBeInTheDocument();
   });
 
-  it('uses same-origin /api proxy when accessed from a non-loopback preview host', () => {
+  it('uses same-origin /api proxy when accessed from a non-loopback preview host or configured with /', () => {
     expect(
       resolveApiBaseUrl(
         'http://localhost:8001',
         'ais-dev-b4rcxzrtvbmz24g6hyjb5l-579869374369.asia-southeast1.run.app',
       ),
     ).toBe('');
+    expect(resolveApiBaseUrl('/', 'localhost')).toBe('');
+    expect(resolveApiBaseUrl('', '127.0.0.1')).toBe('');
     expect(resolveApiBaseUrl('http://localhost:8001', '127.0.0.1')).toBe(
       'http://localhost:8001',
     );

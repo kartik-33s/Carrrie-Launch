@@ -1,32 +1,54 @@
+from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from app.api.router import api_router
-from app.core.config import get_settings
-from app.db.session import DatabaseNotConfiguredError
+from app.core.config import Settings, get_settings
+from app.db.session import DatabaseNotConfiguredError, get_engine, get_session_factory
+from app.services.admin_auth_service import ensure_initial_admin
 
 logger = logging.getLogger(__name__)
 
 
-def create_app() -> FastAPI:
-    settings = get_settings()
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    settings = getattr(application.state, "settings", None) or get_settings()
+    if settings.initial_admin_password.strip():
+        session_factory = get_session_factory()
+        if session_factory is not None:
+            try:
+                with session_factory() as db:
+                    ensure_initial_admin(db, settings)
+            except Exception as exc:
+                logger.warning("Could not initialize initial admin on startup: %s", exc)
+    yield
+    engine = get_engine()
+    if engine is not None:
+        engine.dispose()
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    resolved_settings = settings or get_settings()
+    is_production = resolved_settings.app_env == "production"
 
     application = FastAPI(
-        title=settings.app_name,
-        version=settings.app_version,
+        title=resolved_settings.app_name,
+        version=resolved_settings.app_version,
         description="Backend API for CareerLaunch — Internship Discovery Platform.",
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
+        lifespan=lifespan,
     )
+    application.state.settings = resolved_settings
 
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origins,
+        allow_origins=resolved_settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", "Accept"],
@@ -39,6 +61,16 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={"detail": str(exc)},
+        )
+
+    @application.exception_handler(OperationalError)
+    async def handle_operational_error(
+        _request: Request, exc: OperationalError
+    ) -> JSONResponse:
+        logger.warning("Database connection unavailable: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": "Database service is currently unavailable. Please try again shortly."},
         )
 
     @application.exception_handler(SQLAlchemyError)

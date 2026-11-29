@@ -6,6 +6,13 @@ export function resolveApiBaseUrl(
     ? window.location.hostname
     : undefined,
 ): string {
+  if (configuredUrl !== undefined) {
+    const trimmed = configuredUrl.trim();
+    if (trimmed === '' || trimmed === '/') {
+      return '';
+    }
+  }
+
   const configured = configuredUrl?.trim().replace(/\/+$/, '') || 'http://localhost:8001';
   if (!pageHostname) {
     return configured;
@@ -67,6 +74,7 @@ export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> 
     headers: {
       Accept: 'application/json',
     },
+    credentials: 'include',
     signal,
   });
 
@@ -89,6 +97,7 @@ export async function apiPost<TResponse, TBody>(
       Accept: 'application/json',
       'Content-Type': 'application/json',
     },
+    credentials: 'include',
     body: JSON.stringify(body),
     signal,
   });

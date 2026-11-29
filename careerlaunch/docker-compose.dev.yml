@@ -1,0 +1,15 @@
+# Development override for local containerized verification:
+#   docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.dev.yml up --build
+services:
+  backend:
+    ports:
+      - "${API_PORT:-8001}:8001"
+    environment:
+      APP_ENV: development
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://localhost:3000}
+      ADMIN_SESSION_COOKIE_SECURE: "false"
+      SEED_INTERNSHIPS_ON_STARTUP: ${SEED_INTERNSHIPS_ON_STARTUP:-true}
+
+  frontend:
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"

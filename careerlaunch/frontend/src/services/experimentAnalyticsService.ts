@@ -3,7 +3,7 @@ import type {
   ExperimentAnalyticsSummary,
 } from '../types/experimentAnalytics';
 import {buildExperimentAnalyticsSummary} from '../utils/experimentMetrics';
-import {apiGet} from './apiClient';
+import {ApiError, apiGet} from './apiClient';
 import {readLocalDescriptiveMetrics} from './localExperimentStore';
 
 export interface FetchExperimentAnalyticsOptions {
@@ -72,6 +72,9 @@ export async function fetchExperimentAnalytics(
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
       throw error;
     }
     backendErrored = true;
