@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx dev-runner.ts",
-    "build": "env -u FLAGSMITH_API_TOKEN -u VITE_FLAGSMITH_API_TOKEN -u SQL_PASSWORD -u SQL_ADMIN_PASSWORD -u SQL_ADMIN_USER VITE_API_BASE_URL=/ VITE_FLAGSMITH_QA_MODE=false vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.js",
+    "build": "bash careerlaunch/backend/scripts/ensure_python_deps.sh && env -u FLAGSMITH_API_TOKEN -u VITE_FLAGSMITH_API_TOKEN -u SQL_PASSWORD -u SQL_ADMIN_PASSWORD -u SQL_ADMIN_USER VITE_API_BASE_URL=/ VITE_FLAGSMITH_QA_MODE=false vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.js",
     "start": "node server.js",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",

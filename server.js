@@ -80,8 +80,16 @@ function resolveUvicornCommand() {
     "FastAPI runtime unavailable: careerlaunch/backend/.venv/bin/uvicorn not found and system python3 lacks required backend dependencies."
   );
 }
+function isLoopbackOrigin(origin) {
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]" || host === "0.0.0.0";
+  } catch {
+    return true;
+  }
+}
 function buildBackendEnvironment() {
-  return {
+  const env = {
     ...process.env,
     API_HOST: BACKEND_HOST,
     API_PORT: String(BACKEND_PORT),
@@ -89,6 +97,32 @@ function buildBackendEnvironment() {
     RUN_MIGRATIONS_ON_STARTUP: "false",
     SEED_INTERNSHIPS_ON_STARTUP: "false"
   };
+  const appUrl = (process.env.APP_URL || "").trim().replace(/\/+$/, "");
+  const existingCors = (process.env.CORS_ORIGINS || "").trim();
+  const nonLoopbackOrigins = [];
+  if (appUrl && !isLoopbackOrigin(appUrl)) {
+    nonLoopbackOrigins.push(appUrl);
+  }
+  if (existingCors) {
+    for (const part of existingCors.replace(/^\[|\]$/g, "").split(",")) {
+      const cleaned = part.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "");
+      if (cleaned && !isLoopbackOrigin(cleaned) && !nonLoopbackOrigins.includes(cleaned)) {
+        nonLoopbackOrigins.push(cleaned);
+      }
+    }
+  }
+  if (nonLoopbackOrigins.length > 0) {
+    if (!env.APP_ENV) {
+      env.APP_ENV = "production";
+    }
+    if (env.APP_ENV === "production") {
+      env.CORS_ORIGINS = JSON.stringify(nonLoopbackOrigins);
+      if (!env.ADMIN_SESSION_COOKIE_SECURE) {
+        env.ADMIN_SESSION_COOKIE_SECURE = "true";
+      }
+    }
+  }
+  return env;
 }
 function applySecurityHeaders(res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
